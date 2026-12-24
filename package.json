@@ -8,7 +8,7 @@
     "setup": "node src/setup.js",
     "start": "electron .",
     "test": "node --test 'test/*.test.js'",
-    "package": "electron-packager . 'Interview Coach' --platform=darwin --arch=arm64 --out=dist --overwrite --no-asar --app-bundle-id=local.interviewcoach --extend-info=Info.extra.plist --ignore='^/(dist|test)' && codesign --force --deep -s - 'dist/Interview Coach-darwin-arm64/Interview Coach.app'",
+    "package": "electron-packager . 'Interview Coach' --platform=darwin --arch=arm64 --out=dist --overwrite --no-asar --app-bundle-id=local.interviewcoach --extend-info=Info.extra.plist --ignore='^/(dist|test|docs)' && codesign --force --deep -s - 'dist/Interview Coach-darwin-arm64/Interview Coach.app'",
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper"
   },
   "devDependencies": {

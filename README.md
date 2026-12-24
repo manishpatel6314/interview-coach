@@ -2,6 +2,16 @@
 
 A Mac app for practising senior engineering interviews out loud. The interviewer asks by voice, you answer by voice, and you see what to fix.
 
+![The Today page: the next interview, today's plan and new jobs](docs/today.png)
+
+| Feedback on a spoken answer | The day-by-day plan |
+| --- | --- |
+| ![Scores, what to fix first and a stronger answer](docs/feedback.png) | ![Steps to tick for today, with the other days beside them](docs/plan.png) |
+| **A CV tailored to one job** | **Jobs that fit** |
+| ![What the CV proves, what it does not show, and every change](docs/cv.png) | ![A list of jobs with matching skills](docs/jobs.png) |
+
+The screenshots use sample data. The people and companies in them are made up.
+
 - **Plan**: a day-by-day preparation plan with steps to tick, questions to answer aloud and job links. It is read from `~/.interview-coach/data/plan.json`; your ticks are saved separately.
 - **Practice**: hold the space bar and speak. Your words appear while you talk. Mock interviews give feedback only at the end, like a real one.
 - **Scores**: your answer (facts, depth, reasoning, structure, English) and your fluency (pace, filler words, long pauses).
