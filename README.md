@@ -1,0 +1,43 @@
+# Interview Coach
+
+A Mac app for practising senior engineering interviews out loud. The interviewer asks by voice, you answer by voice, and you see what to fix.
+
+- **Plan**: a day-by-day preparation plan with steps to tick, questions to answer aloud and job links. It is read from `~/.interview-coach/data/plan.json`; your ticks are saved separately.
+- **Practice**: hold the space bar and speak. Your words appear while you talk. Mock interviews give feedback only at the end, like a real one.
+- **Scores**: your answer (facts, depth, reasoning, structure, English) and your fluency (pace, filler words, long pauses).
+- **Coding**: small build tasks in a real terminal, with or without AI tools, then you explain your decisions.
+- **CV**: edit your CV on the page, download it as a PDF, share it from the Mac share menu, and be interviewed on what it claims. Every save keeps the older versions. Paste a company profile and a job description to get a copy tailored to that job; it only rewords, reorders and leaves out what your CV already says, shows every change, and lists what you are missing.
+- **Jobs**: open roles from public company job boards and the Himalayas remote job site, by type and by city or remote. Refresh looks for new ones. Practising for a job also looks for questions candidates posted online about that company, and shows only those whose words are found on the linked page. The app never applies for you.
+- **Interviews**: see invites from Google Calendar (read only), or add one from a calendar file, a pasted email or by hand, then practise for that company.
+- **Feed**: engineering articles that turn into spoken interview questions. Paste any link to be asked about it.
+
+## Set up
+
+You need a Mac, Node 22, [Homebrew](https://brew.sh) and [Claude Code](https://code.claude.com) signed in to your account.
+
+```sh
+brew install whisper-cpp
+npm install
+npm run setup     # downloads the speech model, about 550 MB
+npm start
+```
+
+`npm test` runs the tests and `npm run package` builds the app into `dist/`.
+
+## What stays on your Mac
+
+Your voice never leaves it: speech is turned into text by a local Whisper model. The text of your answers, your profile, your CV and its notes, your code from a task, job descriptions and pasted emails are sent to Claude for scoring. Everything is saved in `~/.interview-coach`, outside this folder.
+
+"Without AI" blocks the common AI commands in the terminal. It is a reminder to be honest with yourself, not a lock.
+
+## How it is built
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| App | Electron, no UI framework | One real terminal, microphone access and a small code base |
+| Speech to text | whisper.cpp server on localhost | Private, and fast enough to update the text while you talk |
+| Interviewer voice | macOS `say` | Free and works offline |
+| Judge | Claude Code with a JSON schema | Uses your existing login; the result always has the same shape |
+| Storage | JSON files | One user and small data, easy to read and back up |
+
+Live text works by transcribing the current phrase again every half second or so, then keeping it once the phrase is about 14 seconds long and there is a quiet moment to cut at.
