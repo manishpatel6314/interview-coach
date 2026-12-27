@@ -24,6 +24,23 @@ const START = {
 };
 const EMPTY = 'echo "No tests set up"';
 const ready = (dir) => { try { return !fs.readFileSync(path.join(dir, 'check.sh'), 'utf8').includes(EMPTY); } catch { return false; } };
+const langOf = (dir) => { try { const has = fs.readdirSync(dir); return Object.keys(START).find((l) => has.includes(Object.keys(START[l].files)[0])) || null; } catch { return null; } };
+// Runs a finished answer with its own tests. A run without any test does not count as a pass.
+async function prove(dir, lang, solution, tests) {
+  fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const [a, b] = Object.keys(START[lang].files); fs.writeFileSync(path.join(dir, a), solution); fs.writeFileSync(path.join(dir, b), tests);
+  fs.writeFileSync(path.join(dir, 'check.sh'), `#!/bin/zsh\n${START[lang].check}`, { mode: 0o755 });
+  const r = await check(dir, 60000), ran = lang === 'python' ? /^Ran [1-9]/m : /^ok {4}/m;
+  return { files: [a, b], output: r.output.trim(), passed: r.passed && ran.test(r.output) };
+}
+// Puts the answer in its own folder inside the task folder, so it never mixes with the person's code or their check.sh. A copy they already have, perhaps with notes, is kept.
+function keepAnswer(dir, a) {
+  const to = path.join(dir, 'actual-solution'); fs.mkdirSync(to, { recursive: true });
+  for (const [name, text, mode] of [[a.files[0], a.solution], [a.files[1], a.tests], ['check.sh', `#!/bin/zsh\n${START[a.lang].check}`, 0o755]]) {
+    try { fs.writeFileSync(path.join(to, name), text, { flag: 'wx', mode }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+  return a.files.map((f) => `actual-solution/${f}`);
+}
 // Never replaces a file the person already has.
 function starter(dir, lang) {
   const s = Object.hasOwn(START, lang) && START[lang]; if (!s) throw new Error('Choose Kotlin, Dart or Python.');
@@ -73,4 +90,4 @@ function check(dir, timeout = 90000) {
     p.on('close', (code) => { clearTimeout(t); resolve({ passed: code === 0, output: late ? `${out}\nStopped after ${timeout / 1000} seconds.` : out }); });
   });
 }
-module.exports = { create, starter, ready, tries, blockers, collect, check };
+module.exports = { create, starter, START, langOf, prove, keepAnswer, ready, tries, blockers, collect, check };

@@ -41,3 +41,23 @@ test('starter files run in each language, fail until a test is written, and neve
   }));
   assert.throws(() => w.starter(w.create(r, task, '2026-01-02', true), '__proto__'), /Choose/);
 });
+test('an answer counts as proven only when its tests ran and passed', async () => {
+  const r = root(), go = (n, t) => w.prove(path.join(r, n), 'python', 'def add(a, b): return a + b\n', `import unittest\nfrom solution import *\nclass T(unittest.TestCase):\n${t}\n`);
+  const [ok, bad, none] = await Promise.all([go('a', '    def test_a(self): self.assertEqual(add(1, 2), 3)'), go('b', '    def test_a(self): self.assertEqual(add(1, 2), 4)'), go('c', '    pass')]);
+  assert.deepEqual([ok.passed, bad.passed, none.passed], [true, false, false]); assert.equal(w.langOf(path.join(r, 'a')), 'python'); assert.equal(w.langOf(path.join(r, 'none')), null);
+});
+test('a task you gave up on rests for two full days, then counts as new', () => {
+  const bank = require('../src/bank'), many = (...a) => new Set(Array.from({ length: 300 }, () => bank.code(false, ...a).id));
+  assert.deepEqual([0, 1, 2].map((n) => bank.comeBack('2026-12-30', n)), ['2027-01-02', '2027-01-03', '2027-01-04']);
+  const all = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'], gave = { c5: { due: '2026-12-30' } };
+  for (const d of ['2026-12-27', '2026-12-28', '2026-12-29']) assert.ok(!many([], gave, d).has('c5'));
+  assert.ok(many([], gave, '2026-12-30').has('c5')); assert.deepEqual([...many(all, gave, '2026-12-30')], ['c5']);
+  assert.throws(() => bank.code(false, [], Object.fromEntries(all.map((i) => [i, { due: '2026-12-30' }])), '2026-12-28'), /comes back on 2026-12-30/);
+});
+test('the answer is saved in its own folder and never touches your code or your tests', async () => {
+  const dir = root(), lang = 'python', py = (n) => `import unittest\nfrom solution import *\nclass T(unittest.TestCase):\n    def test_a(self): self.assertEqual(value, '${n}')\n`;
+  const a = { lang, files: ['solution.py', 'test_solution.py'], solution: "value = 'answer'\n", tests: py('answer') }, mine = await w.prove(dir, lang, "value = 'mine'\n", py('mine')), to = path.join(dir, 'actual-solution');
+  assert.ok(mine.passed); assert.deepEqual(w.keepAnswer(dir, a), ['actual-solution/solution.py', 'actual-solution/test_solution.py']);
+  assert.deepEqual((await Promise.all([w.check(dir), w.check(to)])).map((r) => r.passed), [true, true]);
+  fs.appendFileSync(path.join(to, 'solution.py'), '# my notes\n'); w.keepAnswer(dir, a); assert.match(fs.readFileSync(path.join(to, 'solution.py'), 'utf8'), /my notes/);
+});

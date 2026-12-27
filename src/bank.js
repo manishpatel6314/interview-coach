@@ -87,5 +87,11 @@ function pick(list, asked) {
 const round = (asked) => [['story'], ['mobile'], ['flutter'], ['ai'], ['product', 'breadth']].map((t) => pick(Q.filter((q) => t.includes(q.track)), asked));
 const drill = (track, asked) => { const out = []; for (let i = 0; i < 3; i++) out.push(pick(Q.filter((q) => q.track === track && !out.includes(q)), asked)); return out; };
 const design = (asked) => [pick(D, asked)];
-const code = (ai, asked) => pick(require('./tasks').filter((t) => t.ai === ai), asked);
-module.exports = { round, drill, design, code };
+// A task the person gave up on rests for 3 to 5 days, so two full days pass, and then counts as never seen.
+const comeBack = (today, extra = Math.floor(Math.random() * 3)) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 3 + extra); return d.toISOString().slice(0, 10); };
+function code(ai, asked, gave = {}, today = '') {
+  const all = require('./tasks').filter((t) => t.ai === ai), free = all.filter((t) => !(gave[t.id]?.due > today));
+  if (!free.length) throw new Error(`You gave up on every task here. The next one comes back on ${all.map((t) => gave[t.id].due).sort()[0]}. You can still choose one in Past tasks.`);
+  return pick(free, asked.filter((id) => !gave[id]?.due));
+}
+module.exports = { round, drill, design, code, comeBack };

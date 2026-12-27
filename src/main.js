@@ -162,10 +162,12 @@ async function checkStep(date, id, again) {
 // ---- terminal
 let term = null;
 const closeTerm = () => { if (term) { const t = term; term = null; t.kill(); } };
+const gave = () => json('gave-up.json', {});
 function startCode(ai, id) {
   if (id && coding()) throw new Error('Finish or drop the task you have open first.');
-  const task = id ? tasks.find((t) => t.id === id) : bank.code(ai, history().map((h) => h.id)); if (!task) throw new Error('This task no longer exists.');
-  save('coding.json', { id: task.id, dir: workspace.create(WORK, task, today(), Boolean(id)), startedAt: Date.now() }); return coding();
+  const task = id ? tasks.find((t) => t.id === id) : bank.code(ai, history().map((h) => h.id), gave(), today()); if (!task) throw new Error('This task no longer exists.');
+  const g = gave()[task.id]; if (g?.due) save('gave-up.json', { ...gave(), [task.id]: { ...g, due: null } });
+  save('coding.json', { id: task.id, dir: workspace.create(WORK, task, today(), Boolean(id || g?.due)), startedAt: Date.now() }); return coding();
 }
 function openTerm(sender, cols, rows) {
   closeTerm();
@@ -183,8 +185,32 @@ async function doubt(text) {
   const a = await coach.doubt(c.task, (json('doubts.json', {})[c.dir] || []).slice(-8), q, DATA), all = json('doubts.json', {}), d = { q, ...a };
   save('doubts.json', { ...all, [c.dir]: [...(all[c.dir] || []), d] }); return d;
 }
-function openEditor() {
-  const c = openTask(), app = ['Cursor', 'Visual Studio Code'].find((n) => ['/Applications', path.join(os.homedir(), 'Applications')].some((d) => fs.existsSync(path.join(d, `${n}.app`))));
+// Giving up ends the round. The code stays in its folder, and the task comes back later as a new one.
+function giveUp() {
+  const c = openTask(), due = bank.comeBack(today()); closeTerm();
+  save('gave-up.json', { ...gave(), [c.id]: { on: today(), due, dir: c.dir } }); save('coding.json', null); return { id: c.id, title: c.task.title, due };
+}
+const answerDir = (id, lang) => path.join(path.dirname(WORK), 'answers', `${id}-${lang}`), writing = new Map();
+// The folder of the try they gave up on, or else of their last finished try.
+const triedDir = (id) => [gave()[id]?.dir, history().filter((h) => h.id === id && h.dir).at(-1)?.dir].find((d) => d && fs.existsSync(d));
+const answerLang = (task) => workspace.langOf(triedDir(task.id)) || (task.ai ? 'python' : 'kotlin');
+async function answer(id) {
+  const a = await findAnswer(id), dir = triedDir(id); return { ...a, saved: dir && a.passed ? workspace.keepAnswer(dir, a) : null };
+}
+async function findAnswer(id) {
+  const task = tasks.find((t) => t.id === id); if (!task) throw new Error('This task no longer exists.'); if (coding()?.id === id) throw new Error('This task is open. Finish it or give up first.');
+  const lang = answerLang(task), key = `${id}-${lang}`, old = json('answers.json', {})[key]; if (old) return old;
+  if (!writing.has(key)) writing.set(key, writeAnswer(task, lang, key).finally(() => writing.delete(key)));
+  return writing.get(key);
+}
+async function writeAnswer(task, lang, key) {
+  const files = Object.entries(workspace.START[lang].files), names = [files[0][0], files[1][0], files[1][1]]; let made, run;
+  for (let n = 0; n < 2 && !run?.passed; n++) { made = await coach.answer(task, lang, names, run && { ...made, output: run.output.slice(-3000) }, DATA); run = await workspace.prove(answerDir(task.id, lang), lang, made.solution, made.tests); }
+  const a = { ...made, ...run, lang }; if (run.passed) save('answers.json', { ...json('answers.json', {}), [key]: a }); return a;
+}
+function openEditor(id) {
+  const task = id && tasks.find((t) => t.id === id), c = id ? { dir: task && (triedDir(id) || answerDir(id, answerLang(task))) } : openTask(); if (!c.dir || !fs.existsSync(c.dir)) throw new Error('This folder no longer exists.');
+  const app = ['Cursor', 'Visual Studio Code'].find((n) => ['/Applications', path.join(os.homedir(), 'Applications')].some((d) => fs.existsSync(path.join(d, `${n}.app`))));
   if (TEST) return app; if (!app) return shell.openPath(c.dir);
   require('node:child_process').execFile('/usr/bin/open', ['-a', app, c.dir]);
 }
@@ -216,7 +242,7 @@ const api = {
   openCall: (id) => web(interview(id).link),
   interviewPlan: async (id) => { const r = interview(id); return { ...await plan(`Company: ${r.company}\nRole: ${r.role}\nThis round: ${r.round || 'not known'}\n\n${r.notes}`, `${id}-${Date.now()}`), company: r.company, role: r.role }; },
   lesson, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
-  codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir), startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
+  codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir).map((t) => ({ ...t, gave: gave()[t.id] || null })), giveUp, answer, startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
 };
 const PAGE = 'coach://app/';
 const ours = (e) => e.senderFrame?.url.startsWith(PAGE);

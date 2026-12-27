@@ -73,6 +73,18 @@ export function learn(track, id, text, now) {
 }
 export const study = (title, track, id, text, again, back) => show(h1(title), learn(track, id, text, true), div('row', btn('Try it again', again, 'main'), btn('Back', back)));
 
+// ---- the full answer to a coding task, with the tests it passed
+export const answerPage = (title, id, due, back) => load('Writing the answer and running its tests. This can take a few minutes, and you can leave this page.', () => call('answer', id), (a) => {
+  const note = p('', 'soft');
+  show(h1(title), due && p(`This task comes back as a new one on or after ${day(`${due}T12:00`)}.`, 'note'),
+    a.saved && p(`Saved in your task folder as ${a.saved.join(' and ')}. Your own files are not changed.`, 'note'),
+    card(h2('The idea'), p(a.idea), h3('How it works'), bullets(a.steps)),
+    card(h2('The answer'), soft(a.files[0]), p(a.solution, 'pre example code')),
+    card(h2('Its tests'), soft(a.files[1]), p(a.tests, 'pre example code'), p(a.passed ? 'I ran these tests, and they all passed.' : 'Not all of these tests passed when I ran them, so read this answer with care.', a.passed ? 'note' : 'error'), p(a.output, 'pre example code')),
+    card(h2('What to say about it'), bullets(a.choices)),
+    div('row', btn('Open in editor', () => call('openEditor', id).catch((e) => { note.className = 'error'; note.textContent = e.message; })), btn('Learn the concepts', () => study(title, 'code', id, '', () => go('coding', id), () => answerPage(title, id, due, back))), btn('Back', back)), note);
+}, back);
+
 // ---- one question
 export const begin = (list, mode = 'drill') => ask({ list, mode, i: 0, done: [] });
 function ask(run) { const q = run.list[run.i]; turn(run, { id: q.id, track: q.track, question: q.text, article: q.article, turns: [] }, q.text); }
@@ -188,7 +200,7 @@ export function result(h, run, back, backText = 'Back to the interview') {
     div('row wide stretch', el('section', { className: 'card col g1', style: 'gap:18px' }, div('row wide', num(r.score, 'Answer, out of 100'), num(d.score, d.score === null ? 'Fluency: speak longer' : 'Fluency, out of 100')),
       h.before !== null && h.before !== undefined && p(`Last time you scored ${h.before}.`, 'fit'), h.self && soft(compare(h.self, r.score)),
       el('ul', { className: 'marks' }, Object.entries(r.marks).map(([k, v]) => el('li', { className: 'col tight' }, div('row between', el('span', {}, MARKS[k]), el('span', { className: 'soft' }, `${v} of 5`)), el('div', { className: 'five', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => el('i', { className: i <= v ? 'on' : '' }))))))),
-    el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')), h.track === 'code' && div('row', btn('Try this task again', () => go('coding', h.id), 'main')))),
+    el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')), h.track === 'code' && div('row', btn('Try this task again', () => go('coding', h.id), 'main'), btn('See the answer', () => answerPage(h.question.split('. ')[0], h.id, null, () => result(h, run, back, backText)))))),
     (h.track === 'design' || h.track === 'code') && learn(h.track, h.id, h.question),
     h.check && card(h2(h.check.passed ? 'Your check.sh passed' : 'Your check.sh failed'), p(h.check.output || 'No output', 'pre soft')),
     div('row wide stretch', el('section', { className: 'card col g2' }, h2('A stronger answer'), p(r.betterAnswer, 'pre'), div('row', listen), r.strengths.length > 0 && [h3('What worked'), bullets(r.strengths)]),
