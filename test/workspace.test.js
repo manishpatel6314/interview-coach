@@ -29,3 +29,15 @@ test('past tasks count scored and dropped tries, but not the open one or untried
   const l = w.tries(r, [c1, c2, c3], [{ id: 'c1', track: 'code', dir: a, at: '2026-01-01T10:00:00Z', result: { score: 40 } }], open);
   assert.deepEqual(l.map((t) => [t.id, t.scores, t.unfinished]), [['c1', [40], 1]]);
 });
+test('starter files run in each language, fail until a test is written, and never replace work', { timeout: 60000 }, async () => {
+  const has = (c) => require('node:child_process').spawnSync('/bin/zsh', ['-lc', c]).status === 0, r = root();
+  const good = { python: ['python3 -V', 'test_solution.py', 'import unittest\nclass T(unittest.TestCase):\n    def test_a(self): self.assertEqual(1, 1)\n'], dart: ['dart --version', 'solution_test.dart', 'void main() {}\n'], kotlin: ['command -v kotlinc || ls -d {~,}/Applications/"Android Studio.app"/Contents/plugins/Kotlin/kotlinc(N) | grep .', 'SolutionTest.kt', 'fun main() {}\n'] };
+  await Promise.all(Object.entries(good).map(async ([lang, [probe, file, code]], i) => {
+    const d = w.create(r, { ...task, id: `c${i + 1}` }, '2026-01-01', true); assert.equal(w.ready(d), false);
+    fs.writeFileSync(path.join(d, file), code); w.starter(d, lang); assert.equal(fs.readFileSync(path.join(d, file), 'utf8'), code); assert.equal(w.ready(d), true); assert.throws(() => w.starter(d, lang), /already/);
+    const e = w.create(r, { ...task, id: `c${i + 1}` }, '2026-01-01', true); w.starter(e, lang);
+    if (!has(probe)) return;
+    const [ok, bad] = await Promise.all([w.check(d), w.check(e)]); assert.equal(ok.passed, true, lang + ok.output); assert.equal(bad.passed, false, lang); assert.match(bad.output, /first/, lang + bad.output);
+  }));
+  assert.throws(() => w.starter(w.create(r, task, '2026-01-02', true), '__proto__'), /Choose/);
+});

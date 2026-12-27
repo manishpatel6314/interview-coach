@@ -14,6 +14,24 @@ function create(root, task, date, fresh) {
   put('check.sh', '#!/bin/zsh\n# Replace the lines below with your test command, for example:\n#   python3 -m unittest\n#   node --test\n#   dart test\necho "No tests set up"\nexit 1\n', 0o755);
   return dir;
 }
+// Starter files for people who have not set up tests before. The first test fails on purpose, so an untouched folder never passes.
+const STUDIO = 'for S in {~,}/Applications/"Android Studio.app"/Contents; do [ -d "$S/plugins/Kotlin/kotlinc" ] && break; done\n';
+const START = {
+  kotlin: { files: { 'Solution.kt': '// Write your solution here.\n', 'SolutionTest.kt': 'import kotlin.system.exitProcess\n\nvar failed = 0\n\nfun test(name: String, got: Any?, want: Any?) {\n    if (got == want) println("ok    $name") else { failed++; println("FAIL  $name\\n      got:  $got\\n      want: $want") }\n}\n\nfun main() {\n    // Call your code and say what it should return, for example:\n    // test("adds two numbers", add(1, 2), 3)\n    test("my first test", "nothing yet", "replace this line with your own test")\n\n    if (failed > 0) exitProcess(1)\n}\n' },
+    check: `# Uses kotlinc if you have it, or the Kotlin inside Android Studio.\n${STUDIO}K="$S/plugins/Kotlin/kotlinc"; J="$S/jbr/Contents/Home"\n[ -d "$J" ] && export JAVA_HOME="$J" PATH="$J/bin:$PATH"\nC=$(command -v kotlinc) || C="$K/bin/kotlinc"\n[ -f "$C" ] || { echo "Kotlin was not found. Install Android Studio or kotlinc."; exit 1; }\nL="$K/lib/kotlinx-coroutines-core-jvm.jar"\nmkdir -p build && sh "$C" *.kt -cp "$L" -include-runtime -d build/tests.jar && java -cp "build/tests.jar:$L" SolutionTestKt\n` },
+  dart: { files: { 'solution.dart': '// Write your solution here.\n', 'solution_test.dart': "import 'dart:io';\nimport 'solution.dart';\n\nvar failed = 0;\n\nvoid test(String name, Object? got, Object? want) {\n  // Compared as text, so lists with the same items are equal.\n  if ('$got' == '$want') { print('ok    $name'); } else { failed++; print('FAIL  $name\\n      got:  $got\\n      want: $want'); }\n}\n\nvoid main() {\n  // Call your code and say what it should return, for example:\n  // test('adds two numbers', add(1, 2), 3);\n  test('my first test', 'nothing yet', 'replace this line with your own test');\n\n  if (failed > 0) exit(1);\n}\n" }, check: 'dart run solution_test.dart\n' },
+  python: { files: { 'solution.py': '# Write your solution here.\n', 'test_solution.py': 'import unittest\nfrom solution import *\n\n\nclass SolutionTest(unittest.TestCase):\n    def test_first(self):\n        # Call your code and say what it should return, for example:\n        # self.assertEqual(add(1, 2), 3)\n        self.fail("Replace this line with your own test")\n\n\nif __name__ == "__main__":\n    unittest.main()\n' }, check: 'python3 -m unittest\n' },
+};
+const EMPTY = 'echo "No tests set up"';
+const ready = (dir) => { try { return !fs.readFileSync(path.join(dir, 'check.sh'), 'utf8').includes(EMPTY); } catch { return false; } };
+// Never replaces a file the person already has.
+function starter(dir, lang) {
+  const s = Object.hasOwn(START, lang) && START[lang]; if (!s) throw new Error('Choose Kotlin, Dart or Python.');
+  if (ready(dir)) throw new Error('Your tests are already set up in check.sh.');
+  for (const [n, t] of Object.entries(s.files)) try { fs.writeFileSync(path.join(dir, n), t, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  fs.writeFileSync(path.join(dir, 'check.sh'), `#!/bin/zsh\n${s.check}`, { mode: 0o755 });
+  return Object.keys(s.files);
+}
 // Every task ever started, newest first. Its folder is the record, so dropped tries count too.
 function tries(root, tasks, history, open) {
   const folders = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ dir: path.join(root, e.name), id: e.name.match(/^\d{4}-\d\d-\d\d-(c\d+)(-\d+)?$/)?.[1] })) : [];
@@ -55,4 +73,4 @@ function check(dir, timeout = 90000) {
     p.on('close', (code) => { clearTimeout(t); resolve({ passed: code === 0, output: late ? `${out}\nStopped after ${timeout / 1000} seconds.` : out }); });
   });
 }
-module.exports = { create, tries, blockers, collect, check };
+module.exports = { create, starter, ready, tries, blockers, collect, check };

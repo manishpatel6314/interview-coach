@@ -32,12 +32,36 @@ routes.coding = (again) => again ? load('Setting up your folder…', () => call(
 const pastTasks = () => load('Loading…', () => call('codeTries'), (list) => show(h1('Past coding tasks'), p('Try again gives you an empty folder and a new timer. Your earlier code stays in its own folder.'),
   card(list.length ? el('ul', { className: 'list' }, list.map((t) => el('li', { className: 'row between' }, div('g1', p(t.title, 'strong'), soft([`${t.ai ? 'With AI' : 'Without AI'}. Last tried on ${day(t.at)}.`, t.scores.length > 0 && `${t.scores.length === 1 ? 'Score' : 'Scores, oldest first'}: ${t.scores.join(', ')}.`, t.unfinished > 0 && `${plural(t.unfinished, 'try', 'tries')} not finished.`].filter(Boolean).join(' '))),
     t.last && btn('See feedback', () => result(t.last, null, pastTasks, 'Back to past tasks')), btn('Learn', () => study(t.title, 'code', t.id, '', () => go('coding', t.id), pastTasks)), btn('Try again', () => go('coding', t.id))))) : p('You have not tried one yet. Each task you start is kept here.')), div('row', btn('Back', () => go('coding')))), () => go('coding'));
-function round(c) {
+const LANGS = [['kotlin', 'Kotlin'], ['dart', 'Dart'], ['python', 'Python']];
+function howTo(ready, ai) {
+  const made = p('', 'soft'), langs = LANGS.map(([id, name]) => btn(name, async () => {
+    try { const f = await call('setUp', id); langs.forEach((b) => { b.hidden = true; }); made.className = 'soft'; made.textContent = `Your files are ready: write your answer in ${f[0]} and your tests in ${f[1]}. Choose Open in editor to start.`; } catch (e) { toast(made, e); }
+  }));
+  if (ready) { langs.forEach((b) => { b.hidden = true; }); made.textContent = 'Your files are set up.'; }
+  return el('details', { className: 'card', open: !ready }, el('summary', {}, 'How this works'), div('col', el('ol', { className: 'dots' }, [
+    'Set up your files: choose a language below. You get one file for your answer and one for your tests.',
+    'Choose Open in editor and write your code there, like normal work. The terminal is only for running commands, so you can ignore it.',
+    'Choose Run my tests as often as you like. The first test fails until you write your own.',
+    'Choose Finish and explain my code. Then you explain your decisions aloud.'].map((x) => el('li', {}, x))),
+    !ai && soft('This round is without AI, so turn off AI suggestions in your editor too.'), div('row', langs), made));
+}
+function askBox(old) {
+  const list = div('col g3'), add = (d) => list.append(div('col tight', p(d.q, 'strong'), p(d.answer, 'pre'), d.example && p(d.example, 'pre example code'))), note = p('', 'soft');
+  const input = el('textarea', { rows: 2, placeholder: 'For example: what should happen with a bad event?', 'aria-label': 'Your question about the task' });
+  const send = btn('Ask', async () => { note.className = 'soft'; note.textContent = ''; try { add(await busy(send, 'Asking…', () => call('doubt', input.value))); input.value = ''; } catch (e) { toast(note, e); } });
+  old.forEach(add);
+  return card(h2('Ask the interviewer'), soft('Ask what the task means or what the interviewer wants. You will not get the solution here.'), list, input, div('row', send), note);
+}
+async function round(c) {
+  const help = await call('codeHelp');
   const t = c.task, box = div('screen'), time = p('', 'soft num'), note = p('', 'soft'), [brief, cover] = t.brief.split('\n\nCover: ');
+  const output = p('', 'pre example code'); output.hidden = true;
+  const run = btn('Run my tests', async () => { note.className = 'soft'; note.textContent = 'Running your tests…'; try { const r = await busy(run, 'Running…', () => call('runTests')); note.textContent = r.passed ? 'Your tests passed.' : 'Your tests did not pass yet.'; output.textContent = r.output.trim() || 'No output.'; output.hidden = false; } catch (e) { toast(note, e); } });
   const finish = btn('Finish and explain my code', async () => { note.className = 'soft'; note.textContent = 'Running check.sh…'; try { const item = await busy(finish, 'Checking your code…', () => call('finishCode')); if (alive()) explainCode(item); } catch (e) { if (alive()) toast(note, e); } }, 'main');
   const alive = show(div('row between', div('', h1(t.title), time), el('span', { className: 'note strong' }, t.ai ? 'With AI' : 'Without AI')),
-    div('row stretch', el('section', { className: 'card col', style: 'flex:1 1 260px' }, h2('The task'), p(brief), cover && [h3('Cover these cases'), p(cover[0].toUpperCase() + cover.slice(1))], p(t.ai ? 'AI tools are on: type claude. You must be able to explain and defend every part.' : 'AI tools are off in this terminal.', 'note'), soft('Put your test command in check.sh. The coach runs it when you finish.')), div('term', box)),
-    div('row between', div('row', finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link')), note, learn('code', t.id));
+    howTo(help.ready, t.ai),
+    div('row stretch', el('section', { className: 'card col', style: 'flex:1 1 260px' }, h2('The task'), p(brief), cover && [h3('Cover these cases'), p(cover[0].toUpperCase() + cover.slice(1))], p(t.ai ? 'AI tools are on: type claude. You must be able to explain and defend every part.' : 'AI tools are off in this terminal.', 'note'),), div('term', box)),
+    div('row between', div('row', btn('Open in editor', () => call('openEditor').catch((e) => toast(note, e))), run, finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link')), note, output, askBox(help.doubts), learn('code', t.id));
   const tick = () => { time.textContent = `${Math.floor((Date.now() - c.startedAt) / 6e4)} of ${t.minutes} minutes used`; }; tick(); const timer = setInterval(tick, 5000);
   const term = new Terminal({ fontFamily: 'Menlo, monospace', fontSize: 14, lineHeight: 1.3, cursorBlink: true, theme: { background: '#10211F', foreground: '#DCEBE8' } }), fit = new FitAddon.FitAddon();
   term.loadAddon(fit); term.open(box); fit.fit(); term.onData((x) => window.term.send(x)); window.term.onData((x) => term.write(x));

@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ShareMenu, dialog, ipcMain, shell, session, protocol, net, systemPreferences } = require('electron');
-const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const pty = require('node-pty');
 const store = require('./store'), speech = require('./speech'), coach = require('./coach'), bank = require('./bank'), tasks = require('./tasks');
 const workspace = require('./workspace'), jobs = require('./jobs'), feed = require('./feed'), invite = require('./invite'), { measure } = require('./fluency'), cv = require('./cv'), { clean } = require('./tailor'), asked = require('./asked'), prep = require('./plan'), work = require('./work');
@@ -176,6 +176,18 @@ function openTerm(sender, cols, rows) {
   t.onExit(() => { if (term === t) { term = null; if (!sender.isDestroyed()) sender.send('term', '\r\nThe terminal closed. Choose Restart terminal to continue.\r\n'); } });
   if (!c.task.ai) t.write(workspace.blockers(WORK).command);
 }
+const openTask = () => { const c = coding(); if (!c) throw new Error('There is no coding task open.'); return c; };
+// Kept with the folder, so the answers are still there after leaving the screen.
+async function doubt(text) {
+  const c = openTask(), q = clip(text, 1000).trim(); if (!q) throw new Error('Type your question first.');
+  const a = await coach.doubt(c.task, (json('doubts.json', {})[c.dir] || []).slice(-8), q, DATA), all = json('doubts.json', {}), d = { q, ...a };
+  save('doubts.json', { ...all, [c.dir]: [...(all[c.dir] || []), d] }); return d;
+}
+function openEditor() {
+  const c = openTask(), app = ['Cursor', 'Visual Studio Code'].find((n) => ['/Applications', path.join(os.homedir(), 'Applications')].some((d) => fs.existsSync(path.join(d, `${n}.app`))));
+  if (TEST) return app; if (!app) return shell.openPath(c.dir);
+  require('node:child_process').execFile('/usr/bin/open', ['-a', app, c.dir]);
+}
 async function finishCode() {
   const c = coding(); if (!c) throw new Error('There is no coding task open.');
   const used = Math.round((Date.now() - c.startedAt) / 60000), check = await workspace.check(c.dir);
@@ -203,7 +215,8 @@ const api = {
   calendar, linkCalendar, unlinkCalendar: () => { save('calendar.json', {}); }, saveInterview, readInvite, dropInterview: (id) => save('interviews.json', json('interviews.json', []).filter((r) => r.id !== id)),
   openCall: (id) => web(interview(id).link),
   interviewPlan: async (id) => { const r = interview(id); return { ...await plan(`Company: ${r.company}\nRole: ${r.role}\nThis round: ${r.round || 'not known'}\n\n${r.notes}`, `${id}-${Date.now()}`), company: r.company, role: r.role }; },
-  lesson, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir), startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
+  lesson, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
+  codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir), startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
 };
 const PAGE = 'coach://app/';
 const ours = (e) => e.senderFrame?.url.startsWith(PAGE);
