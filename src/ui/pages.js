@@ -1,5 +1,5 @@
 import { el, div, card, h1, h2, h3, p, soft, btn, bullets, field, icon, PICTURE, TRACKS, average, ago, day, clock, call, show, load, busy, onLeave, go, routes, plural } from './dom.js';
-import { begin, planned, explainCode, result } from './practice.js';
+import { begin, planned, explainCode, result, learn, study } from './practice.js';
 const toast = (node, e) => { node.textContent = e.message; node.className = 'error'; };
 const prepare = (id) => planned(() => call('interviewPlan', id), () => go('interviews'));
 
@@ -8,14 +8,14 @@ routes.today = () => load('Loading…', () => call('home'), (d) => {
   const next = d.interviews.filter((i) => i.at && i.at + i.minutes * 6e4 > Date.now() && i.stage !== 'Closed').sort((a, b) => a.at - b.at)[0];
   const did = (...t) => d.history.some((h) => h.date === d.today && t.includes(h.track)), last = d.history.at(-1);
   const step = (ic, title, text, done, b) => el('li', { className: 'row' }, div('ic', icon(ic)), div('g1', title, soft(done ? 'Done today' : text)), b);
-  const now = d.plan?.days.find((x) => x.date === d.plan.current), running = now && d.today <= d.plan.days.at(-1).date;
+  const now = d.plan?.days.find((x) => x.date === d.plan.current), running = now && !d.plan.finished;
   const reading = p('One short article', 'strong'), read = btn('Read', () => go('feed')), list = div('', soft('Looking for jobs…'));
   const areas = Object.keys(TRACKS).map((k) => [k, average(d.history.filter((h) => h.track === k).slice(-5).map((h) => h.result.score))]).filter(([, v]) => v !== null).sort((a, b) => a[1] - b[1]);
   const soon = next && new Date(next.at).toDateString() === new Date().toDateString();
   const alive = show(el('section', { className: 'hero row wide between' }, div('col g3', h1(next ? `Your next interview is ${soon ? 'today' : `on ${day(next.at)}`} at ${clock(next.at)}` : 'Ready for today’s practice?'), p(next ? [next.company, next.role, next.round, `${next.minutes} minutes`].filter(Boolean).join(', ') : 'Listen to a question, answer aloud and see what to fix.')),
       next ? btn('Practise for this interview', () => prepare(next.id), 'yellow') : btn('Start a mock interview', async () => begin(await call('start', 'round'), 'mock'), 'yellow')),
     div('row wide top', el('section', { className: 'card g3' }, h2('Today’s plan'), el('ol', { className: 'list', style: 'margin-top:14px' },
-      running && step('plan', p(`Day ${now.number}: ${now.topic}`, 'strong'), d.today < now.date ? `Starts on ${day(new Date(`${now.date}T00:00`))}` : `${now.blocks.length - now.left} of ${now.blocks.length} steps done`, !now.left, btn('Open', () => go('plan'), 'main')),
+      running && step('plan', p(`Day ${now.number}: ${now.topic}`, 'strong'), d.today < now.on ? `Starts on ${day(new Date(`${now.on}T00:00`))}` : `${now.blocks.length - now.left} of ${now.blocks.length} steps done`, !now.left, btn('Open', () => go('plan'), 'main')),
       step('feed', reading, 'Then three questions about it', did('reading'), read),
       step('practice', p('One system design question', 'strong'), '15 minutes, spoken answer', did('design'), btn('Start', async () => begin(await call('start', 'design')))),
       step('coding', p(d.coding ? d.coding.task.title : 'One coding round', 'strong'), d.coding ? 'In progress' : '40 minutes, with or without AI', did('code'), btn(d.coding ? 'Continue' : 'Open', () => go('coding'))))),
@@ -26,14 +26,18 @@ routes.today = () => load('Loading…', () => call('home'), (d) => {
 });
 
 // ---- coding
-routes.coding = () => load('Loading…', () => call('coding'), (c) => c ? round(c) : show(h1('Coding round'), p('You build something small in a real terminal, then explain it aloud and answer questions about it.'),
-  div('row wide stretch', [[false, 'Without AI', 'Most companies still check that you can code alone. AI tools are blocked in this terminal.'], [true, 'With AI', 'Newer interviews let you use Claude. They judge how you direct it, check it and explain it.']].map(([ai, t, d]) => el('section', { className: 'card col g1' }, h2(t), p(d), div('row', btn(`Start ${t.replace("With", "with")}`, () => load('Setting up your folder…', () => call('startCode', ai), round, () => go('coding')), 'main')))))));
+// `again` is the id of a past task to start afresh.
+routes.coding = (again) => again ? load('Setting up your folder…', () => call('startCode', null, again), round, () => go('coding')) : load('Loading…', () => call('coding'), (c) => c ? round(c) : show(h1('Coding round'), p('You build something small in a real terminal, then explain it aloud and answer questions about it.'),
+  div('row wide stretch', [[false, 'Without AI', 'Most companies still check that you can code alone. AI tools are blocked in this terminal.'], [true, 'With AI', 'Newer interviews let you use Claude. They judge how you direct it, check it and explain it.']].map(([ai, t, d]) => el('section', { className: 'card col g1' }, h2(t), p(d), div('row', btn(`Start ${t.replace("With", "with")}`, () => load('Setting up your folder…', () => call('startCode', ai), round, () => go('coding')), 'main'))))), div('row', btn('Past tasks', pastTasks))));
+const pastTasks = () => load('Loading…', () => call('codeTries'), (list) => show(h1('Past coding tasks'), p('Try again gives you an empty folder and a new timer. Your earlier code stays in its own folder.'),
+  card(list.length ? el('ul', { className: 'list' }, list.map((t) => el('li', { className: 'row between' }, div('g1', p(t.title, 'strong'), soft([`${t.ai ? 'With AI' : 'Without AI'}. Last tried on ${day(t.at)}.`, t.scores.length > 0 && `${t.scores.length === 1 ? 'Score' : 'Scores, oldest first'}: ${t.scores.join(', ')}.`, t.unfinished > 0 && `${plural(t.unfinished, 'try', 'tries')} not finished.`].filter(Boolean).join(' '))),
+    t.last && btn('See feedback', () => result(t.last, null, pastTasks, 'Back to past tasks')), btn('Learn', () => study(t.title, 'code', t.id, '', () => go('coding', t.id), pastTasks)), btn('Try again', () => go('coding', t.id))))) : p('You have not tried one yet. Each task you start is kept here.')), div('row', btn('Back', () => go('coding')))), () => go('coding'));
 function round(c) {
   const t = c.task, box = div('screen'), time = p('', 'soft num'), note = p('', 'soft'), [brief, cover] = t.brief.split('\n\nCover: ');
   const finish = btn('Finish and explain my code', async () => { note.className = 'soft'; note.textContent = 'Running check.sh…'; try { const item = await busy(finish, 'Checking your code…', () => call('finishCode')); if (alive()) explainCode(item); } catch (e) { if (alive()) toast(note, e); } }, 'main');
   const alive = show(div('row between', div('', h1(t.title), time), el('span', { className: 'note strong' }, t.ai ? 'With AI' : 'Without AI')),
     div('row stretch', el('section', { className: 'card col', style: 'flex:1 1 260px' }, h2('The task'), p(brief), cover && [h3('Cover these cases'), p(cover[0].toUpperCase() + cover.slice(1))], p(t.ai ? 'AI tools are on: type claude. You must be able to explain and defend every part.' : 'AI tools are off in this terminal.', 'note'), soft('Put your test command in check.sh. The coach runs it when you finish.')), div('term', box)),
-    div('row between', div('row', finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link')), note);
+    div('row between', div('row', finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link')), note, learn('code', t.id));
   const tick = () => { time.textContent = `${Math.floor((Date.now() - c.startedAt) / 6e4)} of ${t.minutes} minutes used`; }; tick(); const timer = setInterval(tick, 5000);
   const term = new Terminal({ fontFamily: 'Menlo, monospace', fontSize: 14, lineHeight: 1.3, cursorBlink: true, theme: { background: '#10211F', foreground: '#DCEBE8' } }), fit = new FitAddon.FitAddon();
   term.loadAddon(fit); term.open(box); fit.fit(); term.onData((x) => window.term.send(x)); window.term.onData((x) => term.write(x));

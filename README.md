@@ -12,10 +12,10 @@ A Mac app for practising senior engineering interviews out loud. The interviewer
 
 The screenshots use sample data. The people and companies in them are made up.
 
-- **Plan**: a day-by-day preparation plan with steps to tick, questions to answer aloud and job links. It is read from `~/.interview-coach/data/plan.json`; your ticks are saved separately.
-- **Practice**: hold the space bar and speak. Your words appear while you talk. Mock interviews give feedback only at the end, like a real one.
+- **Plan**: a day-by-day preparation plan with steps to tick, questions to answer aloud and job links. It is read from `~/.interview-coach/data/plan.json`; your ticks are saved separately. An unfinished day waits for you, and the days after it move back. For a coding step, choose your file or project folder and the coach scores it and says what to fix first.
+- **Practice**: hold the space bar and speak. Your words appear while you talk. Mock interviews give feedback only at the end, like a real one. Past questions lists the system design questions you answered, so you can answer them again.
 - **Scores**: your answer (facts, depth, reasoning, structure, English) and your fluency (pace, filler words, long pauses).
-- **Coding**: small build tasks in a real terminal, with or without AI tools, then you explain your decisions.
+- **Coding**: small build tasks in a real terminal, with or without AI tools, then you explain your decisions. Past tasks lists every one you tried, so you can try it again from an empty folder. For a coding task or a system design question, Learn the concepts explains the ideas behind it before you try again.
 - **CV**: edit your CV on the page, download it as a PDF, share it from the Mac share menu, and be interviewed on what it claims. Every save keeps the older versions. Paste a company profile and a job description to get a copy tailored to that job; it only rewords, reorders and leaves out what your CV already says, shows every change, and lists what you are missing.
 - **Jobs**: open roles from public company job boards and the Himalayas remote job site, by type and by city or remote. Refresh looks for new ones. Practising for a job also looks for questions candidates posted online about that company, and shows only those whose words are found on the linked page. The app never applies for you.
 - **Interviews**: see invites from Google Calendar (read only), or add one from a calendar file, a pasted email or by hand, then practise for that company.
@@ -36,7 +36,7 @@ npm start
 
 ## What stays on your Mac
 
-Your voice never leaves it: speech is turned into text by a local Whisper model. The text of your answers, your profile, your CV and its notes, your code from a task, job descriptions and pasted emails are sent to Claude for scoring. Everything is saved in `~/.interview-coach`, outside this folder.
+Your voice never leaves it: speech is turned into text by a local Whisper model. The text of your answers, your profile, your CV and its notes, your code from a task or a plan step you ask it to check, job descriptions and pasted emails are sent to Claude for scoring. Everything is saved in `~/.interview-coach`, outside this folder.
 
 "Without AI" blocks the common AI commands in the terminal. It is a reminder to be honest with yourself, not a lock.
 

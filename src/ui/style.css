@@ -66,3 +66,6 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 0;b
 .was{color:var(--soft);font-size:15px;text-decoration:line-through;text-decoration-color:var(--edge)}.list>li.off .was{text-decoration:none}.list>li.off .now{display:none}
 .tick{flex-direction:row;align-items:flex-start;gap:14px;font-weight:400;cursor:pointer}.tick input{flex:none;width:24px;min-height:24px;height:24px;margin:1px 0 0;padding:0;accent-color:var(--accent);cursor:pointer}
 [hidden]{display:none!important}
+.full{flex:1 1 100%;min-width:0}details{padding:14px 16px;border-radius:14px;background:var(--bg)}summary{cursor:pointer;font-weight:600}details>.col{padding-top:14px}
+.example{padding:12px 16px;border-radius:12px;background:var(--bg);overflow-x:auto}
+.example.code{font-family:Menlo,monospace;font-size:14px}

@@ -4,13 +4,24 @@ const SKIP = new Set(['node_modules', 'build', 'dist', 'target', 'out', 'venv', 
 const LOCK = /(^|[-.])lock(\.|$)|package-lock\.json/;
 const AI = ['claude', 'codex', 'gemini', 'copilot', 'cursor-agent', 'aider', 'opencode'];
 
-function create(root, task, date) {
-  const dir = path.join(root, `${date}-${task.id}`);
+// `fresh` starts in a new folder, so an earlier try at the same task stays as it was.
+function create(root, task, date, fresh) {
+  const first = path.join(root, `${date}-${task.id}`); let dir = first;
+  for (let n = 2; fresh && fs.existsSync(dir); n++) dir = `${first}-${n}`;
   fs.mkdirSync(dir, { recursive: true });
   const put = (n, t, mode) => { try { fs.writeFileSync(path.join(dir, n), t, { flag: 'wx', mode }); } catch (e) { if (e.code !== 'EEXIST') throw e; } };
   put('TASK.md', `# ${task.title}\n\n${task.brief}\n\nTime: ${task.minutes} minutes. AI tools: ${task.ai ? 'allowed' : 'not allowed'}.\nUse any language. Put your test command in check.sh; the coach runs it when you finish.\n`);
   put('check.sh', '#!/bin/zsh\n# Replace the lines below with your test command, for example:\n#   python3 -m unittest\n#   node --test\n#   dart test\necho "No tests set up"\nexit 1\n', 0o755);
   return dir;
+}
+// Every task ever started, newest first. Its folder is the record, so dropped tries count too.
+function tries(root, tasks, history, open) {
+  const folders = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ dir: path.join(root, e.name), id: e.name.match(/^\d{4}-\d\d-\d\d-(c\d+)(-\d+)?$/)?.[1] })) : [];
+  return tasks.map((t) => {
+    const scored = history.filter((h) => h.id === t.id && h.track === 'code'), dirs = new Set(scored.map((h) => h.dir));
+    const unfinished = folders.filter((f) => f.id === t.id && f.dir !== open && !dirs.has(f.dir)).map((f) => fs.statSync(f.dir).birthtimeMs);
+    return { id: t.id, title: t.title, ai: t.ai, scores: scored.map((h) => h.result.score), last: scored.at(-1) || null, unfinished: unfinished.length, at: Math.max(0, ...unfinished, ...scored.map((h) => Date.parse(h.at))) };
+  }).filter((t) => t.at).sort((a, b) => b.at - a.at);
 }
 function blockers(root) {
   const dir = path.join(root, '.no-ai'); fs.mkdirSync(dir, { recursive: true });
@@ -44,4 +55,4 @@ function check(dir, timeout = 90000) {
     p.on('close', (code) => { clearTimeout(t); resolve({ passed: code === 0, output: late ? `${out}\nStopped after ${timeout / 1000} seconds.` : out }); });
   });
 }
-module.exports = { create, blockers, collect, check };
+module.exports = { create, tries, blockers, collect, check };

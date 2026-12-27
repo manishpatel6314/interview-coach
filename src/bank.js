@@ -9,9 +9,9 @@ s6|story|Tell me about a project that went badly. What did you change afterwards
 s7|story|How have you helped another engineer get better at their work?
 s8|story|Tell me about a time you had to ship with incomplete requirements.
 s9|story|What salary are you looking for, and how did you arrive at that number?
-m1|mobile|How would you decide between Flutter and native Android for a new product?
+m1|flutter|How would you decide between Flutter and native Android for a new product?
 m2|mobile|A list screen drops frames while scrolling. Walk me through how you find and fix the cause.
-m3|mobile|How does Flutter talk to native code, and when would you choose F F I over platform channels?
+m3|flutter|How does Flutter talk to native code, and when would you choose F F I over platform channels?
 m4|mobile|Explain Kotlin coroutines to an engineer who only knows threads. How does cancellation work?
 m5|mobile|How would you design offline editing that syncs when the network returns? How do you handle conflicts?
 m6|mobile|Your crash rate doubled after a release. What do you do in the first hour?
@@ -19,6 +19,16 @@ m7|mobile|How do you choose a state management approach in a large mobile app?
 m8|mobile|What causes an application not responding error on Android, and how do you prevent it?
 m9|mobile|How does recomposition work in Jetpack Compose, and how do you avoid unnecessary recompositions?
 m10|mobile|How would you keep secrets and user tokens safe in a mobile app?
+f1|flutter|What happens between calling setState and new pixels on screen? Explain the widget, element and render object trees.
+f2|flutter|A Flutter screen drops frames while scrolling. How do you find the cause and fix it?
+f3|flutter|How does the Dart event loop work, and when do you need an isolate?
+f4|flutter|How do you choose between Riverpod, Bloc and plain Flutter state in a large app?
+f5|flutter|When do keys matter in Flutter, and what goes wrong without them?
+f6|flutter|How do constraints work in Flutter layout? Explain an unbounded height error and how you fix it.
+f7|flutter|How do you find and fix a memory leak in a Flutter app?
+f8|flutter|How do you add Flutter to an existing native Android and iOS app, and what are the costs?
+f9|flutter|How do you test a Flutter app, and what do you leave to unit, widget and integration tests?
+f10|flutter|How do you make a Flutter app start faster and ship a smaller download?
 a1|ai|Explain retrieval augmented generation to a product manager, then tell me where it fails.
 a2|ai|What is the Model Context Protocol, and when would you build an M C P server instead of a normal A P I?
 a3|ai|How would you test whether an AI feature is good enough to ship?
@@ -73,7 +83,8 @@ function pick(list, asked) {
   const pool = list.filter((q) => rank(q) === best);
   return pool[Math.floor(Math.random() * pool.length)];
 }
-const round = (asked) => ['story', 'mobile', 'ai', 'product', 'breadth'].map((t) => pick(Q.filter((q) => q.track === t), asked));
+// The last question of a mock interview is about product or senior breadth.
+const round = (asked) => [['story'], ['mobile'], ['flutter'], ['ai'], ['product', 'breadth']].map((t) => pick(Q.filter((q) => t.includes(q.track)), asked));
 const drill = (track, asked) => { const out = []; for (let i = 0; i < 3; i++) out.push(pick(Q.filter((q) => q.track === track && !out.includes(q)), asked)); return out; };
 const design = (asked) => [pick(D, asked)];
 const code = (ai, asked) => pick(require('./tasks').filter((t) => t.ai === ai), asked);

@@ -1,4 +1,4 @@
-import { el, div, card, h1, h2, h3, p, soft, btn, bullets, field, icon, FACE, TRACKS, average, call, show, load, busy, onLeave, speak, quiet, go, routes, plural } from './dom.js';
+import { el, div, card, h1, h2, h3, p, soft, btn, bullets, field, icon, FACE, TRACKS, average, day, call, show, load, busy, onLeave, speak, quiet, go, routes, plural } from './dom.js';
 import { openMic, inputs, dictate } from './mic.js';
 const MARKS = { correctness: 'Correct facts', depth: 'Depth', reasoning: 'Explains why', structure: 'Structure', design: 'Code design', testing: 'Tests', language: 'Clear English' };
 const HELP = {
@@ -14,7 +14,7 @@ const help = (t) => HELP[t] || HELP.any;
 // ---- landing
 routes.practice = () => load('Loading…', async () => [await call('home'), await call('voices')], ([d, voices]) => {
   const start = (mode, track) => load('Choosing questions…', () => call('start', mode, track), (l) => begin(l, mode === 'round' ? 'mock' : 'drill'), () => go('practice'));
-  const option = (title, text, label, fn, c) => el('li', { className: 'row between' }, div('g1', p(title, 'strong'), soft(text)), btn(label, fn, c));
+  const option = (title, text, label, fn, c, more) => el('li', { className: 'row between' }, div('g1', p(title, 'strong'), soft(text)), btn(label, fn, c), more);
   const rows = Object.entries(TRACKS).map(([k, name]) => { const l = d.history.filter((h) => h.track === k).slice(-5); return l.length ? el('tr', {}, el('td', {}, name), el('td', { className: 'num' }, `${average(l.map((h) => h.result.score))}`), el('td', { className: 'num' }, `${average(l.map((h) => h.delivery.score)) ?? 'Too short'}`)) : null; });
   const voice = el('select', { onchange: () => { localStorage.voice = voice.value; speak('Hello, I will be your interviewer today.'); } }, voices.map((v) => el('option', { value: v.name }, `${v.name} (${v.locale})`)));
   voice.value = voices.some((v) => v.name === localStorage.voice) ? localStorage.voice : 'Daniel';
@@ -23,14 +23,21 @@ routes.practice = () => load('Loading…', async () => [await call('home'), awai
     !d.ready.claude && p('Claude Code was not found, so answers cannot be scored yet.', 'error'),
     div('row wide top', el('section', { className: 'card g3' }, el('ul', { className: 'list' },
       option('Mock interview', 'Five questions. Like a real interview, you get no feedback until the end.', 'Start', () => start('round'), 'main'),
-      option('System design', 'Plan an app or an MCP server and defend your choices. About 15 minutes.', 'Start', () => start('design')),
+      option('System design', 'Plan an app or an MCP server and defend your choices. About 15 minutes.', 'Start', () => start('design'), '', btn('Past questions', () => past('design'))),
       option('On your CV', 'Five questions about what your CV claims, like a hiring manager who read it closely.', 'Start', () => planned(() => call('cvRound'), () => go('practice'))),
       option('For a job post', 'Paste a job description and practise what they will really test.', 'Paste a job', jobPost)),
-    div('col', h3('Practise one area'), div('row', ['story', 'mobile', 'ai', 'product', 'breadth'].map((t) => btn(TRACKS[t], () => start('drill', t)))))),
+    div('col', h3('Practise one area'), div('row', ['story', 'mobile', 'flutter', 'ai', 'product', 'breadth'].map((t) => btn(TRACKS[t], () => start('drill', t)))))),
     div('col wide g2', card(h2('Your progress'), rows.some(Boolean) ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Last five answers'), el('th', { className: 'num' }, 'Answer'), el('th', { className: 'num' }, 'Fluency'))), el('tbody', {}, rows)) : soft('Your scores appear here after your first answer.')),
       card(h2('Your setup'), field('Interviewer voice', voice), soft('Your profile tells the coach what you have really done.'), div('row', btn('Edit my profile', () => call('openProfile')))))),
     d.history.length > 0 && card(h2('Recent answers'), el('ul', { className: 'list' }, d.history.slice(-8).reverse().map((h) => el('li', { className: 'row between' }, div('g1', p(h.question.split('\n')[0]), soft(`${TRACKS[h.track]}, ${h.result.score} out of 100`)), btn('See feedback', () => result(h)))))));
 });
+// Every question answered in one area, newest first, so any of them can be answered again.
+const past = (track) => load('Loading…', () => call('home'), (d) => {
+  const asked = new Map(); for (const h of d.history) if (h.track === track) { const old = asked.get(h.question) || []; asked.delete(h.question); asked.set(h.question, [...old, h]); }
+  const rows = [...asked.values()].reverse().map((l) => { const h = l.at(-1), again = () => begin([{ id: h.id, track, text: h.question }]); return el('li', { className: 'row between' }, div('g1', p(h.question, 'strong'), soft(`Last answered on ${day(h.at)}. ${l.length === 1 ? 'Score' : 'Scores, oldest first'}: ${l.map((x) => x.result.score).join(', ')}`)),
+    btn('See feedback', () => result(h, null, () => past(track), 'Back to past questions')), btn('Learn', () => study(h.question, track, h.id, h.question, again, () => past(track))), btn('Answer again', again)); });
+  show(h1(`${TRACKS[track]}: past questions`), card(rows.length ? el('ul', { className: 'list' }, rows) : p('You have not answered one yet. Each question you answer is kept here.')), div('row', btn('Back', () => go('practice'))));
+}, () => go('practice'));
 function jobPost() {
   const box = el('textarea', { rows: 12 }), error = p('', 'error'), b = btn('Prepare my interview', () => box.value.trim().length < 80 ? (error.textContent = 'Paste the full job description first.') : planned(() => call('jobRound', box.value), () => go('practice')), 'main');
   show(h1('Practise for a job post'), card(field('Paste the full job description', box), error, div('row', b, btn('Back', () => go('practice')))));
@@ -51,6 +58,21 @@ export const planned = (work, back) => load('Working out what they will really t
   }
 }, back);
 
+// ---- learn the ideas behind a system design question or a coding task
+const lessonView = (l, track) => div('col g3', div('col tight', h3('What this question tests'), p(l.tests)),
+  l.concepts.map((c) => div('col tight', h3(c.name), p(c.what), p(`Here: ${c.why}`), p(c.example, track === 'code' ? 'pre example code' : 'pre example'), p(`Common mistake: ${c.mistake}`, 'soft'))),
+  div('col tight', h3('How to start your next try'), bullets(l.steps)));
+// Opens in place, so a half-written answer or a running terminal is not lost.
+export function learn(track, id, text, now) {
+  const box = div('col'), b = btn('Learn the concepts', async () => {
+    box.replaceChildren(soft('Writing your lesson. This can take a minute.'));
+    try { box.replaceChildren(lessonView(await busy(b, 'Writing…', () => call('lesson', track, id, text)), track)); b.hidden = true; } catch (e) { box.replaceChildren(p(e.message, 'error')); }
+  });
+  if (now) b.click();
+  return card(h2('Not sure how to answer this?'), soft('Read what the question covers, then try it again.'), div('row', b), box);
+}
+export const study = (title, track, id, text, again, back) => show(h1(title), learn(track, id, text, true), div('row', btn('Try it again', again, 'main'), btn('Back', back)));
+
 // ---- one question
 export const begin = (list, mode = 'drill') => ask({ list, mode, i: 0, done: [] });
 function ask(run) { const q = run.list[run.i]; turn(run, { id: q.id, track: q.track, question: q.text, article: q.article, turns: [] }, q.text); }
@@ -66,7 +88,8 @@ function turn(run, item, question) {
     card(div('row top wide', FACE(), div('col g3', el('h1', { style: 'font-size:28px' }, question), div('row', btn('Hear it again', () => { speak(question); box.focus(); }, 'link')))),
       div('row wide mic', div('g1', pickMic), div('g1 col tight', state, div('level', bar), fix)),
       div('col', el('label', {}, 'Your answer', wrap), say, error), div('row', submit, clear, n > 0 && btn('Skip and score', () => score()))),
-    div('row wide top', div('col g1', h2('Before you speak'), soft(before)), div('col g1', h2('Try to cover'), bullets(cover))));
+    div('row wide top', div('col g1', h2('Before you speak'), soft(before)), div('col g1', h2('Try to cover'), bullets(cover))),
+    item.track === 'design' && learn('design', item.id, item.question));
 
   function buttons() {
     say.classList.toggle('on', Boolean(job)); wrap.classList.toggle('on', Boolean(job)); box.readOnly = Boolean(job); submit.disabled = clear.disabled = Boolean(job) || !box.value.trim();
@@ -156,7 +179,7 @@ async function summary(run) {
 const compare = (self, score) => { const theirs = Math.round(score / 25) + 1, gap = self - theirs; return Math.abs(gap) < 1 ? 'Your own rating matches the score. You judge your answers well.' : gap > 0 ? 'You rated yourself higher than the score. Read the fixes carefully.' : 'You rated yourself lower than the score. You did better than you felt.'; };
 
 // ---- feedback
-export function result(h, run, back) {
+export function result(h, run, back, backText = 'Back to the interview') {
   const r = h.result, d = h.delivery, more = run && run.i + 1 < run.list.length, fillers = Object.entries(d.fillers).map(([k, v]) => `“${k}” ${v === 1 ? 'once' : `${v} times`}`).join(', ');
   const pace = d.wpm < 115 ? 'Try to speak a little faster.' : d.wpm > 170 ? 'Slow down a little.' : 'That is a comfortable pace.';
   const listen = btn('Hear this answer', async () => { if (listen.textContent === 'Stop') return quiet(); listen.textContent = 'Stop'; await speak(r.betterAnswer); listen.textContent = 'Hear this answer'; });
@@ -165,12 +188,13 @@ export function result(h, run, back) {
     div('row wide stretch', el('section', { className: 'card col g1', style: 'gap:18px' }, div('row wide', num(r.score, 'Answer, out of 100'), num(d.score, d.score === null ? 'Fluency: speak longer' : 'Fluency, out of 100')),
       h.before !== null && h.before !== undefined && p(`Last time you scored ${h.before}.`, 'fit'), h.self && soft(compare(h.self, r.score)),
       el('ul', { className: 'marks' }, Object.entries(r.marks).map(([k, v]) => el('li', { className: 'col tight' }, div('row between', el('span', {}, MARKS[k]), el('span', { className: 'soft' }, `${v} of 5`)), el('div', { className: 'five', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => el('i', { className: i <= v ? 'on' : '' }))))))),
-    el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')))),
+    el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')), h.track === 'code' && div('row', btn('Try this task again', () => go('coding', h.id), 'main')))),
+    (h.track === 'design' || h.track === 'code') && learn(h.track, h.id, h.question),
     h.check && card(h2(h.check.passed ? 'Your check.sh passed' : 'Your check.sh failed'), p(h.check.output || 'No output', 'pre soft')),
     div('row wide stretch', el('section', { className: 'card col g2' }, h2('A stronger answer'), p(r.betterAnswer, 'pre'), div('row', listen), r.strengths.length > 0 && [h3('What worked'), bullets(r.strengths)]),
       el('section', { className: 'card col g1' }, h2('How you spoke'), d.score === null ? p('Speak for at least half a minute to get a fluency score.') : p(`${d.wpm} words a minute. ${pace}`), d.score !== null && p(`${fillers ? `You said ${fillers}.` : 'No filler words.'} ${d.longPauses ? `You paused for more than two seconds ${plural(d.longPauses, 'time')}.` : 'No long pauses.'}`),
         r.phrasing.map((x) => div('col tight', soft('You said'), p(x.said), soft('More natural'), p(x.better, 'strong'))))),
     r.thinking && card(h2('What the interviewer was thinking'), p(r.thinking)),
     div('row between', div('g2', soft('The interviewer asks next'), p(r.followUp, 'strong')), h.track !== 'code' && btn('Answer the follow-up', () => begin([{ id: `${h.id}+`, track: h.track, text: r.followUp }]))),
-    div('row', more ? btn('Next question', () => { run.i++; ask(run); }, 'main') : btn(back ? 'Back to the interview' : 'Done', back || (() => go('today')), 'main')));
+    div('row', more ? btn('Next question', () => { run.i++; ask(run); }, 'main') : btn(back ? backText : 'Done', back || (() => go('today')), 'main')));
 }

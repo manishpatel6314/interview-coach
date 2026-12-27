@@ -2,7 +2,7 @@ const { app, BrowserWindow, ShareMenu, dialog, ipcMain, shell, session, protocol
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const pty = require('node-pty');
 const store = require('./store'), speech = require('./speech'), coach = require('./coach'), bank = require('./bank'), tasks = require('./tasks');
-const workspace = require('./workspace'), jobs = require('./jobs'), feed = require('./feed'), invite = require('./invite'), { measure } = require('./fluency'), cv = require('./cv'), { clean } = require('./tailor'), asked = require('./asked'), prep = require('./plan');
+const workspace = require('./workspace'), jobs = require('./jobs'), feed = require('./feed'), invite = require('./invite'), { measure } = require('./fluency'), cv = require('./cv'), { clean } = require('./tailor'), asked = require('./asked'), prep = require('./plan'), work = require('./work');
 const { json, save, today, file, WORK, DATA } = store;
 const TEST = Boolean(process.env.COACH_TEST), HOUR = 36e5;
 
@@ -135,10 +135,38 @@ async function evaluate(item) {
 }
 function rate(at, self) { const all = history(), h = all.find((x) => x.at === at); if (h) { h.self = self; save('history.json', all); } }
 
+// A lesson is kept until the next scored answer, because new feedback can need a new one.
+async function lesson(track, id, text) {
+  const task = tasks.find((t) => t.id === id), question = track === 'code' ? task && `${task.title}. ${task.brief}` : clip(text, 2000); if (!question) throw new Error('This question no longer exists.');
+  const last = history().filter((h) => h.track === track && (track === 'code' ? h.id === id : h.question === text)).at(-1), key = track === 'code' ? id : question, old = json('lessons.json', {})[key];
+  if (old && old.after === (last?.at || null)) return old.lesson;
+  const made = await coach.lesson(track, question, last?.result.fixes || [], DATA);
+  save('lessons.json', { ...json('lessons.json', {}), [key]: { after: last?.at || null, lesson: made } }); return made;
+}
+
+// ---- plan
+// The Mac's own file window picks the code, so the screen never sends a path. `again` reads the same place.
+async function checkStep(date, id, again) {
+  const step = prep.step(date, id), last = Object.values(json('plan-work.json', {})).flatMap((d) => Object.values(d)).sort((a, b) => b.at - a.at)[0];
+  let from = again && step.work?.from;
+  if (!from) {
+    const r = TEST ? { filePaths: [process.env.COACH_PICK] } : await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { message: 'Choose your code file or project folder', buttonLabel: 'Check this', properties: ['openFile', 'openDirectory'], ...(last && fs.existsSync(last.from) && { defaultPath: last.from }) });
+    if (r.canceled || !r.filePaths[0]) return null;
+    from = r.filePaths[0];
+  }
+  if (!fs.existsSync(from)) throw new Error('Your code is no longer in that place. Choose it again.');
+  const { code, files, left } = work.read(from), result = await coach.checkWork(step, code, step.work?.result.fixes, DATA);
+  return prep.saveWork(date, id, { at: Date.now(), from, name: path.basename(from), files, left, before: step.work ? step.work.result.score : null, result });
+}
+
 // ---- terminal
 let term = null;
 const closeTerm = () => { if (term) { const t = term; term = null; t.kill(); } };
-function startCode(ai) { const task = bank.code(ai, history().map((h) => h.id)); save('coding.json', { id: task.id, dir: workspace.create(WORK, task, today()), startedAt: Date.now() }); return coding(); }
+function startCode(ai, id) {
+  if (id && coding()) throw new Error('Finish or drop the task you have open first.');
+  const task = id ? tasks.find((t) => t.id === id) : bank.code(ai, history().map((h) => h.id)); if (!task) throw new Error('This task no longer exists.');
+  save('coding.json', { id: task.id, dir: workspace.create(WORK, task, today(), Boolean(id)), startedAt: Date.now() }); return coding();
+}
 function openTerm(sender, cols, rows) {
   closeTerm();
   const c = coding(); if (!c) throw new Error('There is no coding task open.');
@@ -157,7 +185,7 @@ const web = (url) => { if (!/^https:\/\//.test(url || '')) throw new Error('This
 
 const api = {
   home: () => ({ today: today(), plan: prep.open(), history: history(), coding: coding(), interviews: json('interviews.json', []), ready: { ...speech.ready(), claude: Boolean(coach.claude()) } }),
-  plan: prep.open, planTick: prep.tick, openPlanJob: (url) => web(prep.link(url)),
+  plan: prep.open, planTick: prep.tick, planCheck: checkStep, openPlanJob: (url) => web(prep.link(url)),
   voices: speech.voices, say: speech.say, hush: speech.hush, hear: speech.hear, timing: speech.timing,
   warmUp: async () => { await speech.listen(); },
   mic: () => TEST || systemPreferences.askForMediaAccess('microphone'),
@@ -175,7 +203,7 @@ const api = {
   calendar, linkCalendar, unlinkCalendar: () => { save('calendar.json', {}); }, saveInterview, readInvite, dropInterview: (id) => save('interviews.json', json('interviews.json', []).filter((r) => r.id !== id)),
   openCall: (id) => web(interview(id).link),
   interviewPlan: async (id) => { const r = interview(id); return { ...await plan(`Company: ${r.company}\nRole: ${r.role}\nThis round: ${r.round || 'not known'}\n\n${r.notes}`, `${id}-${Date.now()}`), company: r.company, role: r.role }; },
-  startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
+  lesson, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir), startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
 };
 const PAGE = 'coach://app/';
 const ours = (e) => e.senderFrame?.url.startsWith(PAGE);
