@@ -1,8 +1,8 @@
-const { app, BrowserWindow, ShareMenu, dialog, ipcMain, shell, session, protocol, net, systemPreferences } = require('electron');
+const { app, BrowserWindow, ShareMenu, clipboard, dialog, ipcMain, shell, session, protocol, net, systemPreferences } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const pty = require('node-pty');
 const store = require('./store'), speech = require('./speech'), coach = require('./coach'), bank = require('./bank'), tasks = require('./tasks');
-const workspace = require('./workspace'), jobs = require('./jobs'), feed = require('./feed'), invite = require('./invite'), { measure } = require('./fluency'), cv = require('./cv'), { clean } = require('./tailor'), asked = require('./asked'), prep = require('./plan'), work = require('./work');
+const workspace = require('./workspace'), jobs = require('./jobs'), feed = require('./feed'), invite = require('./invite'), { measure } = require('./fluency'), cv = require('./cv'), { clean } = require('./tailor'), asked = require('./asked'), prep = require('./plan'), work = require('./work'), models = require('./models');
 const { json, save, today, file, WORK, DATA } = store;
 const TEST = Boolean(process.env.COACH_TEST), HOUR = 36e5;
 
@@ -238,6 +238,7 @@ const api = {
   saveJob: (id, on) => { const j = findJob(id); save('saved.json', on ? [...saved().filter((x) => x.id !== id), j] : saved().filter((x) => x.id !== id)); },
   editBoards: () => { if (!fs.existsSync(file('boards.json'))) save('boards.json', require('./boards')); return shell.openPath(file('boards.json')); },
   cv: cv.open, cvDraft: cv.draft, cvDiscard: cv.discard, cvSave: cv.save, cvRestore: cv.restore, cvDownload: downloadCv, cvShare: shareCv, cvRound, cvJobs: cv.jobs, cvJob: cv.openJob, cvTailor: tailorCv, cvJobAdd: cv.addJob, cvJobSave: cv.saveJob, cvJobRound,
+  models: () => models.list(history()), openModel: (id) => web(`https://huggingface.co/${models.find(id).model}`), copyModel: (id, part) => clipboard.writeText(part === 'setup' ? models.list([]).setup : models.find(id)[part === 'before' ? 'before' : 'code'] || ''),
   feed: articles, addArticle, quiz, openArticle: (url) => web(article(url).url),
   calendar, linkCalendar, unlinkCalendar: () => { save('calendar.json', {}); }, saveInterview, readInvite, dropInterview: (id) => save('interviews.json', json('interviews.json', []).filter((r) => r.id !== id)),
   openCall: (id) => web(interview(id).link),

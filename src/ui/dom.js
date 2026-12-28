@@ -17,6 +17,7 @@ const svg = (html) => { const t = document.createElement('template'); t.innerHTM
 const PATHS = {
   today: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', practice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', coding: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
   plan: '<path d="M4 6l2 2 3-4M4 13l2 2 3-4M4 20l2 2 3-4M13 6h8M13 13h8M13 20h8"/>',
+  models: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
   cv: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>', jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 13h18"/>', interviews: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', feed: '<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>',
 };
 export const icon = (n) => svg(`<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[n]}</svg>`);
