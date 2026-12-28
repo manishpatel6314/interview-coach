@@ -71,7 +71,21 @@ export function learn(track, id, text, now) {
   if (now) b.click();
   return card(h2('Not sure how to answer this?'), soft('Read what the question covers, then try it again.'), div('row', b), box);
 }
-export const study = (title, track, id, text, again, back) => show(h1(title), learn(track, id, text, true), div('row', btn('Try it again', again, 'main'), btn('Back', back)));
+export const study = (title, track, id, text, again, back) => show(h1(title), think(track, id, text), learn(track, id, text, true), div('row', btn('Try it again', again, 'main'), btn('Back', back)));
+
+// ---- how to think about a question, on the same marks as the score
+const approachView = (a, scored) => div('col g3', div('col tight', h3('What the interviewer wants to see'), p(a.expects)),
+  div('col tight', h3('Clarify first'), el('ul', { className: 'dots' }, a.clarify.map((c) => el('li', {}, p(c.ask, 'strong'), p(c.why), p(`If it is up to you, say: ${c.assume}`, 'soft'))))),
+  div('col tight', h3('Think in this order'), el('ol', { className: 'dots' }, a.think.map((t) => el('li', {}, p(t.ask, 'strong'), p(t.leads))))),
+  div('col tight', h3('Build your answer'), soft('Finish each sentence in your own words.'), el('ol', { className: 'dots' }, a.outline.map((o) => el('li', {}, p(o.part, 'strong'), p(o.start))))),
+  div('col', h3('What moves a mark from 2 to 4'), scored && soft('The 2 is close to what you said last time.'), Object.entries(a.marks).map(([k, m]) => div('col tight', p(MARKS[k], 'strong'), p(`A 2: ${m.two}`, 'soft'), p(`A 4: ${m.four}`, 'example'), p(m.why)))));
+export function think(track, id, text, now, scored) {
+  const box = div('col'), b = btn('Show me how to think', async () => {
+    box.replaceChildren(soft('Working out how to approach it. This can take a minute.'));
+    try { box.replaceChildren(approachView(await busy(b, 'Working…', () => call('approach', track, id, text, now)), scored)); b.hidden = true; } catch (e) { box.replaceChildren(p(e.message, 'error')); }
+  });
+  return card(h2(scored ? 'How to reach 4 out of 5' : 'How to think about this question'), soft('What to clarify, the order to think in, and what a 4 sounds like. You still build the answer yourself.'), div('row', b), box);
+}
 
 // ---- the full answer to a coding task, with the tests it passed
 export const answerPage = (title, id, due, back) => load('Writing the answer and running its tests. This can take a few minutes, and you can leave this page.', () => call('answer', id), (a) => {
@@ -101,6 +115,7 @@ function turn(run, item, question) {
       div('row wide mic', div('g1', pickMic), div('g1 col tight', state, div('level', bar), fix)),
       div('col', el('label', {}, 'Your answer', wrap), say, error), div('row', submit, clear, n > 0 && btn('Skip and score', () => score()))),
     div('row wide top', div('col g1', h2('Before you speak'), soft(before)), div('col g1', h2('Try to cover'), bullets(cover))),
+    run.mode !== 'mock' && think(item.track, item.id, item.question, n || item.code ? { question, turns: item.turns } : null),
     item.track === 'design' && learn('design', item.id, item.question));
 
   function buttons() {
@@ -201,6 +216,7 @@ export function result(h, run, back, backText = 'Back to the interview') {
       h.before !== null && h.before !== undefined && p(`Last time you scored ${h.before}.`, 'fit'), h.self && soft(compare(h.self, r.score)),
       el('ul', { className: 'marks' }, Object.entries(r.marks).map(([k, v]) => el('li', { className: 'col tight' }, div('row between', el('span', {}, MARKS[k]), el('span', { className: 'soft' }, `${v} of 5`)), el('div', { className: 'five', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => el('i', { className: i <= v ? 'on' : '' }))))))),
     el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')), h.track === 'code' && div('row', btn('Try this task again', () => go('coding', h.id), 'main'), btn('See the answer', () => answerPage(h.question.split('. ')[0], h.id, null, () => result(h, run, back, backText)))))),
+    think(h.track, h.id, h.question, null, true),
     (h.track === 'design' || h.track === 'code') && learn(h.track, h.id, h.question),
     h.check && card(h2(h.check.passed ? 'Your check.sh passed' : 'Your check.sh failed'), p(h.check.output || 'No output', 'pre soft')),
     div('row wide stretch', el('section', { className: 'card col g2' }, h2('A stronger answer'), p(r.betterAnswer, 'pre'), div('row', listen), r.strengths.length > 0 && [h3('What worked'), bullets(r.strengths)]),

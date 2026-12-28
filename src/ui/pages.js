@@ -1,5 +1,5 @@
 import { el, div, card, h1, h2, h3, p, soft, btn, bullets, field, icon, PICTURE, TRACKS, average, ago, day, clock, call, show, load, busy, onLeave, go, routes, plural } from './dom.js';
-import { begin, planned, explainCode, result, learn, study, answerPage } from './practice.js';
+import { begin, planned, explainCode, result, learn, think, study, answerPage } from './practice.js';
 const toast = (node, e) => { node.textContent = e.message; node.className = 'error'; };
 const prepare = (id) => planned(() => call('interviewPlan', id), () => go('interviews'));
 
@@ -65,7 +65,7 @@ async function round(c) {
   const work = div('row stretch', el('section', { className: 'card col', style: 'flex:1 1 260px' }, h2('The task'), p(brief), cover && [h3('Cover these cases'), p(cover[0].toUpperCase() + cover.slice(1))], p(t.ai ? 'AI tools are on: type claude. You must be able to explain and defend every part.' : 'AI tools are off in this terminal.', 'note'),), div('term', box));
   const alive = show(div('row between', div('', h1(t.title), time), div('row', hold, el('span', { className: 'note strong' }, t.ai ? 'With AI' : 'Without AI'))),
     how, work,
-    div('row between', div('row', editor, run, finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), div('row', btn('Give up', () => { sure.hidden = false; sure.scrollIntoView({ block: 'nearest' }); }, 'link'), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link'))), sure, note, output, ask, learn('code', t.id));
+    div('row between', div('row', editor, run, finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), div('row', btn('Give up', () => { sure.hidden = false; sure.scrollIntoView({ block: 'nearest' }); }, 'link'), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link'))), sure, note, output, ask, think('code', t.id), learn('code', t.id));
   let since = Date.now();
   const tick = () => { time.textContent = `${Math.floor((c.spent + (c.pausedAt ? 0 : Date.now() - since)) / 6e4)} of ${t.minutes} minutes used${c.pausedAt ? '. Paused: choose Resume to continue.' : ''}`; }; const timer = setInterval(tick, 5000);
   // While paused, the task and its tools wait too, so the time stays honest.

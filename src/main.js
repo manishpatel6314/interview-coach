@@ -135,13 +135,21 @@ async function evaluate(item) {
 }
 function rate(at, self) { const all = history(), h = all.find((x) => x.at === at); if (h) { h.self = self; save('history.json', all); } }
 
-// A lesson is kept until the next scored answer, because new feedback can need a new one.
-async function lesson(track, id, text) {
+// A lesson or a thinking guide is kept until the next scored answer, because new feedback can need a new one.
+async function guide(name, track, id, text, make) {
   const task = tasks.find((t) => t.id === id), question = track === 'code' ? task && `${task.title}. ${task.brief}` : clip(text, 2000); if (!question) throw new Error('This question no longer exists.');
-  const last = history().filter((h) => h.track === track && (track === 'code' ? h.id === id : h.question === text)).at(-1), key = track === 'code' ? id : question, old = json('lessons.json', {})[key];
+  const last = history().filter((h) => h.track === track && (track === 'code' ? h.id === id : h.question === text)).at(-1), key = track === 'code' ? id : question, old = json(name, {})[key];
   if (old && old.after === (last?.at || null)) return old.lesson;
-  const made = await coach.lesson(track, question, last?.result.fixes || [], DATA);
-  save('lessons.json', { ...json('lessons.json', {}), [key]: { after: last?.at || null, lesson: made } }); return made;
+  const made = await make(question, last);
+  save(name, { ...json(name, {}), [key]: { after: last?.at || null, lesson: made } }); return made;
+}
+const lesson = (track, id, text) => guide('lessons.json', track, id, text, (q, last) => coach.lesson(track, q, last?.result.fixes || [], DATA));
+// `now` holds a follow-up that is on screen, with what was said before it. It depends on that talk, so it is not kept.
+async function approach(track, id, text, now) {
+  const about = profile() + (track === 'cv' ? cv.notes() : ''), make = (q, last, n) => coach.approach(track, q, n, last, about, DATA);
+  if (!now) return guide('approaches.json', track, id, text, make);
+  const said = (now.turns || []).slice(-4).map((t) => `Interviewer: ${clip(t.question, 1000)}\nCandidate: ${clip(t.answer, 6000)}`).join('\n');
+  return make(clip(text, 2000), null, `${said}\nInterviewer asks now: ${clip(now.question, 1000)}`);
 }
 
 // ---- plan
@@ -243,7 +251,7 @@ const api = {
   calendar, linkCalendar, unlinkCalendar: () => { save('calendar.json', {}); }, saveInterview, readInvite, dropInterview: (id) => save('interviews.json', json('interviews.json', []).filter((r) => r.id !== id)),
   openCall: (id) => web(interview(id).link),
   interviewPlan: async (id) => { const r = interview(id); return { ...await plan(`Company: ${r.company}\nRole: ${r.role}\nThis round: ${r.round || 'not known'}\n\n${r.notes}`, `${id}-${Date.now()}`), company: r.company, role: r.role }; },
-  lesson, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
+  lesson, approach, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
   codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir).map((t) => ({ ...t, gave: gave()[t.id] || null })), giveUp, answer, startCode, pauseCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
 };
 const PAGE = 'coach://app/';
