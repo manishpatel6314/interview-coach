@@ -61,3 +61,9 @@ test('the answer is saved in its own folder and never touches your code or your 
   assert.deepEqual((await Promise.all([w.check(dir), w.check(to)])).map((r) => r.passed), [true, true]);
   fs.appendFileSync(path.join(to, 'solution.py'), '# my notes\n'); w.keepAnswer(dir, a); assert.match(fs.readFileSync(path.join(to, 'solution.py'), 'utf8'), /my notes/);
 });
+test('paused time does not count, and pausing twice changes nothing', () => {
+  let c = { startedAt: 1000 }; assert.equal(w.spent(c, 5000), 4000);
+  c = w.pause(c, true, 5000); assert.equal(w.pause(c, true, 7000), c); assert.equal(w.spent(c, 90000), 4000);
+  c = w.pause(c, false, 90000); assert.equal(w.pause(c, false, 95000), c); assert.equal(w.spent(c, 91000), 5000);
+  c = w.pause(w.pause(c, true, 92000), false, 99000); assert.equal(w.spent(c, 100000), 7000);
+});

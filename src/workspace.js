@@ -90,4 +90,10 @@ function check(dir, timeout = 90000) {
     p.on('close', (code) => { clearTimeout(t); resolve({ passed: code === 0, output: late ? `${out}\nStopped after ${timeout / 1000} seconds.` : out }); });
   });
 }
-module.exports = { create, starter, START, langOf, prove, keepAnswer, ready, tries, blockers, collect, check };
+// The round's clock. Pauses are kept with the round, so they hold after leaving the screen or closing the app.
+const spent = (c, now = Date.now()) => Math.max(0, (c.pausedAt || now) - c.startedAt - (c.paused || 0));
+function pause(c, on, now = Date.now()) {
+  if (on) return c.pausedAt ? c : { ...c, pausedAt: now };
+  return c.pausedAt ? { ...c, pausedAt: null, paused: (c.paused || 0) + now - c.pausedAt } : c;
+}
+module.exports = { spent, pause, create, starter, START, langOf, prove, keepAnswer, ready, tries, blockers, collect, check };

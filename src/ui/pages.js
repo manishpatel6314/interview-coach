@@ -18,7 +18,7 @@ routes.today = () => load('Loading…', () => call('home'), (d) => {
       running && step('plan', p(`Day ${now.number}: ${now.topic}`, 'strong'), d.today < now.on ? `Starts on ${day(new Date(`${now.on}T00:00`))}` : `${now.blocks.length - now.left} of ${now.blocks.length} steps done`, !now.left, btn('Open', () => go('plan'), 'main')),
       step('feed', reading, 'Then three questions about it', did('reading'), read),
       step('practice', p('One system design question', 'strong'), '15 minutes, spoken answer', did('design'), btn('Start', async () => begin(await call('start', 'design')))),
-      step('coding', p(d.coding ? d.coding.task.title : 'One coding round', 'strong'), d.coding ? 'In progress' : '40 minutes, with or without AI', did('code'), btn(d.coding ? 'Continue' : 'Open', () => go('coding'))))),
+      step('coding', p(d.coding ? d.coding.task.title : 'One coding round', 'strong'), d.coding ? (d.coding.pausedAt ? 'Paused' : 'In progress') : '40 minutes, with or without AI', did('code'), btn(d.coding ? 'Continue' : 'Open', () => go('coding'))))),
     div('col wide g2', card(div('row between', h2('New jobs for you'), btn('See all', () => go('jobs'), 'link')), list),
       card(h2('Work on this next'), last ? [p(last.result.fixes[0] || last.result.verdict), areas.length > 1 && soft(`Your weakest area so far is ${TRACKS[areas[0][0]]}, at ${areas[0][1]} out of 100.`), div('row', btn('See your last answer', () => result(last), 'link'))] : soft('Answer one question and your first fix appears here.')))));
   call('feed').then((f) => { if (alive()) reading.textContent = `Read: ${f.pick.title}`; }).catch(() => {});
@@ -60,11 +60,16 @@ async function round(c) {
   const sure = card(h2('Give up on this task?'), p('This round ends and you see a full answer with its tests. Your code stays in its folder. The task comes back as a new one in 3 to 5 days.'), div('row',
     btn('Give up and see the answer', async () => { try { const g = await call('giveUp'); answerPage(g.title, g.id, g.due, () => go('coding')); } catch (e) { toast(note, e); } }, 'main'), btn('Keep trying', () => { sure.hidden = true; }))); sure.hidden = true;
   const finish = btn('Finish and explain my code', async () => { note.className = 'soft'; note.textContent = 'Running check.sh…'; try { const item = await busy(finish, 'Checking your code…', () => call('finishCode')); if (alive()) explainCode(item); } catch (e) { if (alive()) toast(note, e); } }, 'main');
-  const alive = show(div('row between', div('', h1(t.title), time), el('span', { className: 'note strong' }, t.ai ? 'With AI' : 'Without AI')),
-    howTo(help.ready, t.ai),
-    div('row stretch', el('section', { className: 'card col', style: 'flex:1 1 260px' }, h2('The task'), p(brief), cover && [h3('Cover these cases'), p(cover[0].toUpperCase() + cover.slice(1))], p(t.ai ? 'AI tools are on: type claude. You must be able to explain and defend every part.' : 'AI tools are off in this terminal.', 'note'),), div('term', box)),
-    div('row between', div('row', btn('Open in editor', () => call('openEditor').catch((e) => toast(note, e))), run, finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), div('row', btn('Give up', () => { sure.hidden = false; sure.scrollIntoView({ block: 'nearest' }); }, 'link'), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link'))), sure, note, output, askBox(help.doubts), learn('code', t.id));
-  const tick = () => { time.textContent = `${Math.floor((Date.now() - c.startedAt) / 6e4)} of ${t.minutes} minutes used`; }; tick(); const timer = setInterval(tick, 5000);
+  const hold = btn('Pause', async () => { try { c = await busy(hold, c.pausedAt ? 'Starting…' : 'Pausing…', () => call('pauseCode', !c.pausedAt)); if (!alive()) return; since = Date.now(); paint(); if (!c.pausedAt) term.focus(); } catch (e) { if (alive()) toast(note, e); } });
+  const how = howTo(help.ready, t.ai), ask = askBox(help.doubts), editor = btn('Open in editor', () => call('openEditor').catch((e) => toast(note, e)));
+  const work = div('row stretch', el('section', { className: 'card col', style: 'flex:1 1 260px' }, h2('The task'), p(brief), cover && [h3('Cover these cases'), p(cover[0].toUpperCase() + cover.slice(1))], p(t.ai ? 'AI tools are on: type claude. You must be able to explain and defend every part.' : 'AI tools are off in this terminal.', 'note'),), div('term', box));
+  const alive = show(div('row between', div('', h1(t.title), time), div('row', hold, el('span', { className: 'note strong' }, t.ai ? 'With AI' : 'Without AI'))),
+    how, work,
+    div('row between', div('row', editor, run, finish, btn('Open the folder', () => call('openFolder')), btn('Restart terminal', () => start())), div('row', btn('Give up', () => { sure.hidden = false; sure.scrollIntoView({ block: 'nearest' }); }, 'link'), btn('Drop this task', async () => { await call('dropCode'); go('coding'); }, 'link'))), sure, note, output, ask, learn('code', t.id));
+  let since = Date.now();
+  const tick = () => { time.textContent = `${Math.floor((c.spent + (c.pausedAt ? 0 : Date.now() - since)) / 6e4)} of ${t.minutes} minutes used${c.pausedAt ? '. Paused: choose Resume to continue.' : ''}`; }; const timer = setInterval(tick, 5000);
+  // While paused, the task and its tools wait too, so the time stays honest.
+  const paint = () => { hold.textContent = c.pausedAt ? 'Resume' : 'Pause'; hold.className = c.pausedAt ? 'main' : ''; [how, work, editor, run, ask].forEach((n) => { n.inert = Boolean(c.pausedAt); }); tick(); }; paint();
   const term = new Terminal({ fontFamily: 'Menlo, monospace', fontSize: 14, lineHeight: 1.3, cursorBlink: true, theme: { background: '#10211F', foreground: '#DCEBE8' } }), fit = new FitAddon.FitAddon();
   term.loadAddon(fit); term.open(box); fit.fit(); term.onData((x) => window.term.send(x)); window.term.onData((x) => term.write(x));
   const start = async () => { term.reset(); try { await call('openTerm', term.cols, term.rows); term.focus(); } catch (e) { toast(note, e); } };

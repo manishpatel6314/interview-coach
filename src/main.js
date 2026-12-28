@@ -7,7 +7,7 @@ const { json, save, today, file, WORK, DATA } = store;
 const TEST = Boolean(process.env.COACH_TEST), HOUR = 36e5;
 
 const history = () => json('history.json', []), profile = () => store.text('profile.md') + cv.about();
-const coding = () => { const c = json('coding.json', null), task = c && tasks.find((t) => t.id === c.id); return task ? { ...c, task } : null; };
+const coding = () => { const c = json('coding.json', null), task = c && tasks.find((t) => t.id === c.id); return task ? { ...c, task, spent: workspace.spent(c) } : null; };
 
 // ---- jobs
 const boards = () => json('boards.json', require('./boards')), jobCache = () => json('jobs.json', null), saved = () => json('saved.json', []);
@@ -179,6 +179,7 @@ function openTerm(sender, cols, rows) {
   if (!c.task.ai) t.write(workspace.blockers(WORK).command);
 }
 const openTask = () => { const c = coding(); if (!c) throw new Error('There is no coding task open.'); return c; };
+const pauseCode = (on) => { openTask(); save('coding.json', workspace.pause(json('coding.json', null), Boolean(on))); return coding(); };
 // Kept with the folder, so the answers are still there after leaving the screen.
 async function doubt(text) {
   const c = openTask(), q = clip(text, 1000).trim(); if (!q) throw new Error('Type your question first.');
@@ -216,7 +217,7 @@ function openEditor(id) {
 }
 async function finishCode() {
   const c = coding(); if (!c) throw new Error('There is no coding task open.');
-  const used = Math.round((Date.now() - c.startedAt) / 60000), check = await workspace.check(c.dir);
+  const used = Math.round(c.spent / 60000), check = await workspace.check(c.dir);
   return { id: c.id, track: 'code', question: `${c.task.title}. ${c.task.brief}`, ai: c.task.ai, minutes: c.task.minutes, used, dir: c.dir, code: workspace.collect(c.dir), check, turns: [] };
 }
 const web = (url) => { if (!/^https:\/\//.test(url || '')) throw new Error('This link cannot be opened.'); return TEST ? url : shell.openExternal(url); };
@@ -242,7 +243,7 @@ const api = {
   openCall: (id) => web(interview(id).link),
   interviewPlan: async (id) => { const r = interview(id); return { ...await plan(`Company: ${r.company}\nRole: ${r.role}\nThis round: ${r.round || 'not known'}\n\n${r.notes}`, `${id}-${Date.now()}`), company: r.company, role: r.role }; },
   lesson, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
-  codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir).map((t) => ({ ...t, gave: gave()[t.id] || null })), giveUp, answer, startCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
+  codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir).map((t) => ({ ...t, gave: gave()[t.id] || null })), giveUp, answer, startCode, pauseCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
 };
 const PAGE = 'coach://app/';
 const ours = (e) => e.senderFrame?.url.startsWith(PAGE);
@@ -271,7 +272,7 @@ app.whenReady().then(() => {
     const w = new BrowserWindow({ width: 1280, height: 860, minWidth: 720, minHeight: 600, show: !TEST, backgroundColor: '#EDF3F3', titleBarStyle: 'hiddenInset', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
-    w.on('closed', () => { speech.hush(); closeTerm(); });
+    w.on('closed', () => { speech.hush(); closeTerm(); const c = json('coding.json', null); if (c) save('coding.json', workspace.pause(c, true)); }); // An open task waits, with its clock stopped.
     w.loadURL(PAGE);
   };
   open();
