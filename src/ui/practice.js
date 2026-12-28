@@ -29,13 +29,13 @@ routes.practice = () => load('Loading…', async () => [await call('home'), awai
     div('col', h3('Practise one area'), div('row', ['story', 'mobile', 'flutter', 'ai', 'product', 'breadth'].map((t) => btn(TRACKS[t], () => start('drill', t)))))),
     div('col wide g2', card(h2('Your progress'), rows.some(Boolean) ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Last five answers'), el('th', { className: 'num' }, 'Answer'), el('th', { className: 'num' }, 'Fluency'))), el('tbody', {}, rows)) : soft('Your scores appear here after your first answer.')),
       card(h2('Your setup'), field('Interviewer voice', voice), soft('Your profile tells the coach what you have really done.'), div('row', btn('Edit my profile', () => call('openProfile')))))),
-    d.history.length > 0 && card(h2('Recent answers'), el('ul', { className: 'list' }, d.history.slice(-8).reverse().map((h) => el('li', { className: 'row between' }, div('g1', p(h.question.split('\n')[0]), soft(`${TRACKS[h.track]}, ${h.result.score} out of 100`)), btn('See feedback', () => result(h)))))));
+    d.history.length > 0 && card(h2('Recent answers'), el('ul', { className: 'list' }, d.history.slice(-8).reverse().map((h) => el('li', { className: 'row between' }, div('g1', p(h.question.split('\n')[0]), soft(`${TRACKS[h.track]}, ${h.result.score} out of 100`)), div('row', btn('See feedback', () => result(h)), btn('Retry with a coach', () => coach(h.track, h.question, () => go('practice')))))))));
 });
 // Every question answered in one area, newest first, so any of them can be answered again.
 const past = (track) => load('Loading…', () => call('home'), (d) => {
   const asked = new Map(); for (const h of d.history) if (h.track === track) { const old = asked.get(h.question) || []; asked.delete(h.question); asked.set(h.question, [...old, h]); }
   const rows = [...asked.values()].reverse().map((l) => { const h = l.at(-1), again = () => begin([{ id: h.id, track, text: h.question }]); return el('li', { className: 'row between' }, div('g1', p(h.question, 'strong'), soft(`Last answered on ${day(h.at)}. ${l.length === 1 ? 'Score' : 'Scores, oldest first'}: ${l.map((x) => x.result.score).join(', ')}`)),
-    btn('See feedback', () => result(h, null, () => past(track), 'Back to past questions')), btn('Learn', () => study(h.question, track, h.id, h.question, again, () => past(track))), btn('Answer again', again)); });
+    btn('See feedback', () => result(h, null, () => past(track), 'Back to past questions')), btn('Learn', () => study(h.question, track, h.id, h.question, again, () => past(track))), btn('Answer again', again), btn('Retry with a coach', () => coach(track, h.question, () => past(track)))); });
   show(h1(`${TRACKS[track]}: past questions`), card(rows.length ? el('ul', { className: 'list' }, rows) : p('You have not answered one yet. Each question you answer is kept here.')), div('row', btn('Back', () => go('practice'))));
 }, () => go('practice'));
 function jobPost() {
@@ -99,23 +99,47 @@ export const answerPage = (title, id, due, back) => load('Writing the answer and
     div('row', btn('Open in editor', () => call('openEditor', id).catch((e) => { note.className = 'error'; note.textContent = e.message; })), btn('Learn the concepts', () => study(title, 'code', id, '', () => go('coding', id), () => answerPage(title, id, due, back))), btn('Back', back)), note);
 }, back);
 
+// ---- retry with a coach: every try is scored, then the coach says what to think about next. It never writes the answer.
+const marksView = (marks, old) => el('ul', { className: 'marks' }, Object.entries(marks).map(([k, v]) => el('li', { className: 'col tight' }, div('row between', el('span', {}, MARKS[k]), el('span', { className: 'soft' }, `${v} of 5${old && old[k] !== v ? `, was ${old[k]}` : ''}`)), el('div', { className: 'five', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => el('i', { className: i <= v ? 'on' : '' }))))));
+const nextView = (g) => div('col g3', g.better && p(g.better, 'note'), div('col tight', h3(`Work on this next: ${MARKS[g.focus]}`), p(g.gap)),
+  g.learn && div('col tight', h3('An idea you need'), p(g.learn, 'pre example')),
+  div('col tight', h3('Ask yourself'), el('ol', { className: 'dots' }, g.questions.map((q) => el('li', {}, p(q.ask, 'strong'), p(q.hint))))),
+  div('col tight', h3('Keep this'), bullets(g.keep)), div('col tight', h3('Order for your next try'), el('ol', { className: 'dots' }, g.plan.map((x) => el('li', {}, x)))));
+export const coach = (track, question, back) => load('Opening your tries…', () => call('coachOpen', track, question), (d) => coachPage(d, back), back);
+function coachPage(d, back) {
+  const { runs, track, question } = d, now = runs.at(-1), old = runs.at(-2), box = div('col'), row = div('row'), ready = Object.values(now.marks).every((v) => v >= 4), best = Math.max(...runs.map((r) => r.score));
+  const again = (g) => turn({ mode: 'coach', list: [{ id: d.id }], i: 0, done: [], coach: { d, g, back } }, { id: d.id, track, question, turns: [] }, track === 'code' ? WALK : question);
+  const alive = show(h1('Retry with a coach'), p(question.split('\n')[0], 'strong'),
+    card(div('row between', h2(runs.length === 1 ? `You start from ${now.score} out of 100` : `Try ${runs.length - 1}: ${now.score} out of 100`), runs.length > 1 && soft(`All scores: ${runs.map((r) => r.score).join(', ')}. Best: ${best}.`)), marksView(now.marks, old?.marks), el('details', {}, el('summary', {}, 'What you said'), div('col', p(now.answer, 'pre')))),
+    ready && p(track === 'code' ? 'Every mark is 4 or more. When you do this task again from Coding, explain it without help. That score counts in your progress.' : 'Every mark is 4 or more. Now answer it without help, as in a real interview. That score counts in your progress.', 'note'),
+    card(h2('Your coach'), box), row);
+  const buttons = (g) => row.replaceChildren(...[g && btn('Try again', () => again(g), ready ? '' : 'main'), ready && track !== 'code' && btn('Answer without help', () => begin([{ id: d.id, track, text: question }]), 'main'), btn('Back', back)].filter(Boolean));
+  async function look() {
+    box.replaceChildren(soft('Reading your answer. This can take a minute.')); buttons(null);
+    try { const g = await call('coachNext', track, question); if (!alive()) return; box.replaceChildren(nextView(g)); buttons(g); }
+    catch (e) { if (alive()) box.replaceChildren(p(e.message, 'error'), div('row', btn('Ask the coach again', look))); }
+  }
+  look();
+}
+
 // ---- one question
+const WALK = 'Walk me through your solution. What were your main decisions, and what would you change before real users relied on it?';
 export const begin = (list, mode = 'drill') => ask({ list, mode, i: 0, done: [] });
 function ask(run) { const q = run.list[run.i]; turn(run, { id: q.id, track: q.track, question: q.text, article: q.article, turns: [] }, q.text); }
-export const explainCode = (item) => turn({ list: [{ id: item.id }], mode: 'drill', i: 0, done: [] }, item, `Walk me through your solution. What were your main decisions, and what would you change before real users relied on it?`);
+export const explainCode = (item) => turn({ list: [{ id: item.id }], mode: 'drill', i: 0, done: [] }, item, WALK);
 
 function turn(run, item, question) {
-  const n = item.turns.length, max = { design: 4, code: 3 }[item.track] || 2, [before, cover] = help(item.track);
+  const n = item.turns.length, max = run.coach ? 1 : { design: 4, code: 3 }[item.track] || 2, [before, cover] = help(item.track);
   const box = el('textarea', { placeholder: 'Your words appear here while you speak. You can also type.' }), wrap = div('answer', box), bar = el('i'), state = p('Opening your microphone…', 'strong'), pickMic = el('select', { 'aria-label': 'Microphone' }), fix = div('row');
   const hint = p('', 'soft'), error = p('', 'error'), say = div('say'), takes = { text: [], spoken: 0, pauses: 0 };
   const submit = btn('Submit my answer', done, 'main large'), clear = btn('Start over', () => { box.value = ''; Object.assign(takes, { text: [], spoken: 0, pauses: 0 }); buttons(); box.focus(); });
   let mic = null, job = null, stopping = false, held = false, timer = null, silentSince = Date.now(), peak = 0, last = '';
-  const alive = show(div('row between', soft(`${TRACKS[item.track]}${run.list.length > 1 ? `, question ${run.i + 1} of ${run.list.length}` : ''}${n ? `, follow-up ${n}` : ''}`), btn('Leave practice', () => go('practice'), 'link')),
+  const alive = show(div('row between', soft(`${TRACKS[item.track]}${run.list.length > 1 ? `, question ${run.i + 1} of ${run.list.length}` : ''}${n ? `, follow-up ${n}` : ''}`), btn(run.coach ? 'Back to your coach' : 'Leave practice', () => run.coach ? coach(item.track, item.question, run.coach.back) : go('practice'), 'link')),
     card(div('row top wide', FACE(), div('col g3', el('h1', { style: 'font-size:28px' }, question), div('row', btn('Hear it again', () => { speak(question); box.focus(); }, 'link')))),
       div('row wide mic', div('g1', pickMic), div('g1 col tight', state, div('level', bar), fix)),
       div('col', el('label', {}, 'Your answer', wrap), say, error), div('row', submit, clear, n > 0 && btn('Skip and score', () => score()))),
-    div('row wide top', div('col g1', h2('Before you speak'), soft(before)), div('col g1', h2('Try to cover'), bullets(cover))),
-    run.mode !== 'mock' && think(item.track, item.id, item.question, n || item.code ? { question, turns: item.turns } : null),
+    run.coach ? card(h2('From your coach'), nextView(run.coach.g), el('details', {}, el('summary', {}, 'What you said last time'), div('col', p(run.coach.d.runs.at(-1).answer, 'pre'), div('row', btn('Put it in the box to edit', () => { if (box.readOnly) return; box.value = run.coach.d.runs.at(-1).answer; buttons(); box.focus(); }))))) : div('row wide top', div('col g1', h2('Before you speak'), soft(before)), div('col g1', h2('Try to cover'), bullets(cover))),
+    run.mode !== 'mock' && !run.coach && think(item.track, item.id, item.question, n || item.code ? { question, turns: item.turns } : null),
     item.track === 'design' && learn('design', item.id, item.question));
 
   function buttons() {
@@ -169,6 +193,7 @@ function turn(run, item, question) {
 
   async function done() {
     item.turns.push({ question, answer: box.value.trim(), heard: takes.text.join(' '), timing: { spokenSeconds: takes.spoken, longPauses: takes.pauses } });
+    if (run.coach) return load('Scoring your try…', () => call('coachTry', item.track, item.question, item.turns[0]), (d) => coachPage(d, run.coach.back), () => coach(item.track, item.question, run.coach.back));
     if (item.turns.length >= max) return score();
     load('The interviewer is thinking…', () => call('followUp', item), (q) => turn(run, item, q), () => score());
   }
@@ -215,7 +240,7 @@ export function result(h, run, back, backText = 'Back to the interview') {
     div('row wide stretch', el('section', { className: 'card col g1', style: 'gap:18px' }, div('row wide', num(r.score, 'Answer, out of 100'), num(d.score, d.score === null ? 'Fluency: speak longer' : 'Fluency, out of 100')),
       h.before !== null && h.before !== undefined && p(`Last time you scored ${h.before}.`, 'fit'), h.self && soft(compare(h.self, r.score)),
       el('ul', { className: 'marks' }, Object.entries(r.marks).map(([k, v]) => el('li', { className: 'col tight' }, div('row between', el('span', {}, MARKS[k]), el('span', { className: 'soft' }, `${v} of 5`)), el('div', { className: 'five', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => el('i', { className: i <= v ? 'on' : '' }))))))),
-    el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')), h.track === 'code' && div('row', btn('Try this task again', () => go('coding', h.id), 'main'), btn('See the answer', () => answerPage(h.question.split('. ')[0], h.id, null, () => result(h, run, back, backText)))))),
+    el('section', { className: 'sun col g2' }, h2('Fix these first'), bullets(r.fixes), div('row', btn('Retry with a coach', () => coach(h.track, h.question, () => result(h, run, back, backText)))), h.track !== 'code' && div('row', btn('Answer it again', () => begin([{ id: h.id, track: h.track, text: h.question }]), 'main')), h.track === 'code' && div('row', btn('Try this task again', () => go('coding', h.id), 'main'), btn('See the answer', () => answerPage(h.question.split('. ')[0], h.id, null, () => result(h, run, back, backText)))))),
     think(h.track, h.id, h.question, null, true),
     (h.track === 'design' || h.track === 'code') && learn(h.track, h.id, h.question),
     h.check && card(h2(h.check.passed ? 'Your check.sh passed' : 'Your check.sh failed'), p(h.check.output || 'No output', 'pre soft')),

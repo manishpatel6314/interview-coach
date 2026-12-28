@@ -124,7 +124,7 @@ const openAsked = (url) => { if (!Object.values(json('asked.json', {})).some((x)
 const asRound = (r, key) => ({ ...r, questions: r.questions.map((text, i) => ({ id: `job-${key}-${i}`, track: 'job', text })) });
 const plan = async (text, key) => { const t = clip(text, 20000); if (t.length < 80 && !key) throw new Error('Paste the full job description first.'); return asRound(await coach.jobRound(t, profile(), DATA), key || Date.now()); };
 async function evaluate(item) {
-  const r = await coach.evaluate(item, profile() + (item.track === 'cv' ? cv.notes() : ''), DATA);
+  const r = await coach.evaluate(item, about(item.track), DATA);
   const timing = item.turns.reduce((a, t) => ({ spokenSeconds: a.spokenSeconds + t.timing.spokenSeconds, longPauses: a.longPauses + t.timing.longPauses }), { spokenSeconds: 0, longPauses: 0 });
   const before = history().filter((h) => h.id === item.id).at(-1);
   const entry = { at: new Date().toISOString(), date: today(), id: item.id, track: item.track, question: item.question, turns: item.turns, result: r, before: before ? before.result.score : null, delivery: measure(item.turns.map((t) => t.heard).join(' '), timing) };
@@ -146,10 +146,41 @@ async function guide(name, track, id, text, make) {
 const lesson = (track, id, text) => guide('lessons.json', track, id, text, (q, last) => coach.lesson(track, q, last?.result.fixes || [], DATA));
 // `now` holds a follow-up that is on screen, with what was said before it. It depends on that talk, so it is not kept.
 async function approach(track, id, text, now) {
-  const about = profile() + (track === 'cv' ? cv.notes() : ''), make = (q, last, n) => coach.approach(track, q, n, last, about, DATA);
+  const make = (q, last, n) => coach.approach(track, q, n, last, about(track), DATA);
   if (!now) return guide('approaches.json', track, id, text, make);
   const said = (now.turns || []).slice(-4).map((t) => `Interviewer: ${clip(t.question, 1000)}\nCandidate: ${clip(t.answer, 6000)}`).join('\n');
   return make(clip(text, 2000), null, `${said}\nInterviewer asks now: ${clip(now.question, 1000)}`);
+}
+
+// ---- retry with a coach
+// Tries are kept apart from the history, so help from the coach never lifts the normal scores. A new answer without help starts a new list.
+const about = (track) => profile() + (track === 'cv' ? cv.notes() : '');
+function coached(track, question) {
+  const last = history().filter((h) => h.track === track && h.question === question).at(-1); if (!last) throw new Error('Answer this question once first. Then the coach can help you improve it.');
+  const key = `${track}|${question}`, old = json('coached.json', {})[key];
+  const runs = old && old.after === last.at ? old.runs : [{ at: last.at, answer: last.turns.map((t) => t.answer).join('\n\n'), marks: last.result.marks, score: last.result.score, fixes: last.result.fixes }];
+  const item = { id: last.id, track, question, turns: [] };
+  return { last, item, runs, keep: () => save('coached.json', { ...json('coached.json', {}), [key]: { after: last.at, runs } }) };
+}
+// The spoken defence is judged with the code it is about, read again from its folder.
+const withCode = ({ item, last }) => {
+  if (item.track !== 'code') return item;
+  if (!last.dir || !fs.existsSync(last.dir)) throw new Error('The folder with this code is gone, so the coach cannot check your explanation. Try the task again instead.');
+  const task = tasks.find((t) => t.id === last.id);
+  return { ...item, ai: last.ai, minutes: task?.minutes, used: task?.minutes, code: workspace.collect(last.dir), check: last.check };
+};
+const coachOpen = (track, question) => { const c = coached(track, question); return { id: c.item.id, track, question, runs: c.runs }; };
+async function coachTry(track, question, turn) {
+  const c = coached(track, question), answer = clip(turn.answer, 12000).trim(); if (!answer) throw new Error('Say or type your answer first.');
+  const r = await coach.evaluate({ ...withCode(c), turns: [{ question: clip(turn.question, 2000), answer }] }, about(track), DATA);
+  const now = coached(track, question); now.runs.push({ at: new Date().toISOString(), answer, marks: r.marks, score: r.score, fixes: r.fixes }); now.keep();
+  return coachOpen(track, question);
+}
+async function coachNext(track, question) {
+  const c = coached(track, question), run = c.runs.at(-1); if (run.next) return run.next;
+  const next = await coach.guideTry(withCode(c), c.runs.slice(-5), about(track), DATA);
+  const now = coached(track, question), same = now.runs.find((r) => r.at === run.at); if (same) { same.next = next; now.keep(); }
+  return next;
 }
 
 // ---- plan
@@ -251,7 +282,7 @@ const api = {
   calendar, linkCalendar, unlinkCalendar: () => { save('calendar.json', {}); }, saveInterview, readInvite, dropInterview: (id) => save('interviews.json', json('interviews.json', []).filter((r) => r.id !== id)),
   openCall: (id) => web(interview(id).link),
   interviewPlan: async (id) => { const r = interview(id); return { ...await plan(`Company: ${r.company}\nRole: ${r.role}\nThis round: ${r.round || 'not known'}\n\n${r.notes}`, `${id}-${Date.now()}`), company: r.company, role: r.role }; },
-  lesson, approach, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
+  lesson, approach, coachOpen, coachTry, coachNext, doubt, openEditor, setUp: (lang) => workspace.starter(openTask().dir, lang), runTests: () => workspace.check(openTask().dir),
   codeHelp: () => { const c = openTask(); return { ready: workspace.ready(c.dir), doubts: json('doubts.json', {})[c.dir] || [] }; }, codeTries: () => workspace.tries(WORK, tasks, history(), coding()?.dir).map((t) => ({ ...t, gave: gave()[t.id] || null })), giveUp, answer, startCode, pauseCode, finishCode, coding, dropCode: () => { closeTerm(); save('coding.json', null); }, openFolder: () => shell.openPath(coding().dir), closeTerm,
 };
 const PAGE = 'coach://app/';
